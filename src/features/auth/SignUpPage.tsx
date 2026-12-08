@@ -7,10 +7,10 @@ import { useAuth } from './useAuth'
 
 export default function SignUpPage() {
   const { session, profile, loading } = useAuth()
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
-  const [apartment, setApartment] = useState('')
+  const [phone, setPhone] = useState('')
+  const [password, setPassword] = useState('')
+  const [address, setAddress] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -22,7 +22,7 @@ export default function SignUpPage() {
     setError(null)
     setBusy(true)
     try {
-      await signUp({ fullName, phone: username, password, address: apartment })
+      await signUp({ fullName, phone, password, address })
     } catch (err) {
       setError(friendlyError(err))
       setBusy(false)
@@ -33,29 +33,21 @@ export default function SignUpPage() {
     <AuthShell title="Create your account">
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field
-          label="Your name"
+          label="Name"
           name="fullName"
           autoComplete="name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
         />
         <Field
-          label="Apartment"
-          name="apartment"
-          autoCapitalize="characters"
-          hint="For example 4B"
-          value={apartment}
-          onChange={(e) => setApartment(e.target.value)}
-        />
-        <Field
-          label="Username"
-          name="username"
-          autoComplete="username"
-          autoCapitalize="none"
-          autoCorrect="off"
-          hint="3 to 20 letters, numbers or underscores"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          label="Mobile number"
+          name="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          hint="10-digit Indian mobile number"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
         />
         <Field
           label="Password"
@@ -65,6 +57,13 @@ export default function SignUpPage() {
           hint="At least 6 characters"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+        />
+        <Field
+          label="Address (optional)"
+          name="address"
+          autoComplete="street-address"
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
         />
         <ErrorNote message={error} />
         <PrimaryButton type="submit" disabled={busy}>

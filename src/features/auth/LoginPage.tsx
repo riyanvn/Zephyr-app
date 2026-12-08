@@ -7,7 +7,7 @@ import { useAuth } from './useAuth'
 
 export default function LoginPage() {
   const { session, profile, loading } = useAuth()
-  const [username, setUsername] = useState('')
+  const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -20,7 +20,7 @@ export default function LoginPage() {
     setError(null)
     setBusy(true)
     try {
-      await signIn(username, password)
+      await signIn(phone, password)
     } catch (err) {
       setError(friendlyError(err))
       setBusy(false)
@@ -29,16 +29,16 @@ export default function LoginPage() {
 
   return (
     <AuthShell title="Log in">
-      <form onSubmit={onSubmit} className="space-y-4">
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field
-          label="Username"
-          name="username"
-          autoComplete="username"
-          autoCapitalize="none"
-          autoCorrect="off"
+          label="Mobile number"
+          name="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
           required
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
         />
         <Field
           label="Password"

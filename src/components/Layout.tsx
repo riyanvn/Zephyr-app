@@ -5,7 +5,7 @@ export const APP_NAME = 'Community Orders'
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {
   return (
-    <div role="status" className="flex min-h-dvh items-center justify-center text-stone-500">
+    <div role="status" className="flex min-h-dvh items-center justify-center text-stone-600">
       {label}...
     </div>
   )
@@ -39,7 +39,7 @@ export function Layout({ children }: { children: ReactNode }) {
 /** Centered card for the log in and sign up screens. */
 export function AuthShell({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col justify-center bg-emerald-900 px-4 py-8">
+    <main className="flex min-h-dvh flex-col justify-center bg-emerald-900 px-4 py-8">
       <div className="mx-auto w-full max-w-sm">
         <p className="mb-4 text-center text-sm font-semibold uppercase tracking-widest text-emerald-200">
           {APP_NAME}
@@ -49,7 +49,7 @@ export function AuthShell({ title, children }: { title: string; children: ReactN
           {children}
         </div>
       </div>
-    </div>
+    </main>
   )
 }
 
@@ -65,7 +65,7 @@ export function Field({
         {...input}
         className="min-h-12 w-full rounded-lg border border-stone-300 bg-white px-3 text-base text-stone-900 focus:border-emerald-700 focus:outline-2 focus:outline-emerald-700"
       />
-      {hint && <span className="mt-1 block text-xs text-stone-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-stone-600">{hint}</span>}
     </label>
   )
 }

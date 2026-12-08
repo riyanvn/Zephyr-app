@@ -14,3 +14,4 @@ Handoff: commit docs/superpowers/HANDOFF-PROMPT.md + docs/superpowers/ledger/ co
 v2 Task 1: implementer DONE_WITH_CONCERNS base e2361c1 head 3f037f5 (SEED_PHONES separate; apartments.ts keeps compareApartments; adminApi still old calls -> Task 6; Unicode spaces rejected by both normalisers)
 v2 Task 1: complete (fixed normalize_phone ASCII whitespace in 0001_profiles.sql for PG17/macOS C.UTF-8 parity + platform Chrome path in playwright.config.ts; unit 75/75, db 221/221, emulator 37/37, build & lint green; e2e deferred to T3-T6)
 v2 Task 2: complete (groups, master products with shared stock, group_products, jsonb RPCs my_groups/group_catalogue/my_orders/admin_customers, v2 seed; db 252/252, emulator 36/36, unit 75/75, build & lint green)
+v2 Task 3: complete (phone LoginPage/SignUpPage, no-group message in ProductsPage, Layout <main> & stone-600 contrast, @axe-core/playwright + a11y.ts helper; auth.spec.ts 10/10, build & lint green)

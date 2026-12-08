@@ -14,6 +14,20 @@
   - `npm run test:emulator` — 1 file, 37 passed
   - `npm run build` — passed (`tsc -b && vite build`)
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
+## 2026-12-09 — Task 3: Sign-up, login and session screens
+
+- **What I did:**
+  - Installed `@axe-core/playwright` (`devDependencies`) and added `tests/e2e/a11y.ts` (`expectAccessible`, `expectNoOverflow`).
+  - Updated `src/features/auth/LoginPage.tsx` and `SignUpPage.tsx` to use phone fields (`Name`, `Mobile number`, `Password`, `Address (optional)`) with `type="tel"`, `inputMode="tel"`, `autoComplete="tel"`, and `noValidate` so validation messages render in `ErrorNote` (`role="alert"`).
+  - Updated `src/components/Layout.tsx` (`AuthShell` wrapped in `<main>`, darkened muted text from `text-stone-500` to `text-stone-600` for WCAG AA contrast).
+  - Updated `src/features/shop/ProductsPage.tsx` to check `my_groups()` and show `"You'll be able to order once we've added you to a group."` when a signed-in customer belongs to no groups.
+  - Updated `tests/e2e/auth.spec.ts` for phone sign-up/login, no-group state, axe-core checks, and 390x844 overflow checks.
+- **Tests run:**
+  - `npx playwright test tests/e2e/auth.spec.ts` — 10 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+  - Remaining e2e specs (`shop`, `mobile-shop`, `admin-orders`, `admin-manage`) still target v1 UI until Tasks 4-6.
   - `npm run test:e2e` — not run yet (expected red until Tasks 3-6 update UI/admin screens).
 
 ## 2026-12-09 — Task 2: Groups, master products, listings, orders (database)
@@ -32,3 +46,17 @@
   - `npm run test:unit` — 5 files, 75 passed
   - `npm run build` — passed (`tsc -b && vite build`)
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
+## 2026-12-09 — Task 3: Sign-up, login and session screens
+
+- **What I did:**
+  - Installed `@axe-core/playwright` (`devDependencies`) and added `tests/e2e/a11y.ts` (`expectAccessible`, `expectNoOverflow`).
+  - Updated `src/features/auth/LoginPage.tsx` and `SignUpPage.tsx` to use phone fields (`Name`, `Mobile number`, `Password`, `Address (optional)`) with `type="tel"`, `inputMode="tel"`, `autoComplete="tel"`, and `noValidate` so validation messages render in `ErrorNote` (`role="alert"`).
+  - Updated `src/components/Layout.tsx` (`AuthShell` wrapped in `<main>`, darkened muted text from `text-stone-500` to `text-stone-600` for WCAG AA contrast).
+  - Updated `src/features/shop/ProductsPage.tsx` to check `my_groups()` and show `"You'll be able to order once we've added you to a group."` when a signed-in customer belongs to no groups.
+  - Updated `tests/e2e/auth.spec.ts` for phone sign-up/login, no-group state, axe-core checks, and 390x844 overflow checks.
+- **Tests run:**
+  - `npx playwright test tests/e2e/auth.spec.ts` — 10 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+  - Remaining e2e specs (`shop`, `mobile-shop`, `admin-orders`, `admin-manage`) still target v1 UI until Tasks 4-6.

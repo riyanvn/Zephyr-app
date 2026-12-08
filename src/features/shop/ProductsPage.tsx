@@ -2,20 +2,29 @@ import { useEffect, useState } from 'react'
 import { ErrorNote, Layout } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
 import { formatRupees } from '../../lib/format'
+import { supabase } from '../../lib/supabase'
 import { useCart } from './useCart'
 import { fetchProducts, photoUrl, type Product } from './products'
 import { ShopNav } from './ShopNav'
 
 export default function ProductsPage() {
   const cart = useCart()
+  const [noGroups, setNoGroups] = useState(false)
   const [products, setProducts] = useState<Product[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    fetchProducts().then(
-      (rows) => {
-        if (!cancelled) setProducts(rows)
+    Promise.all([supabase.rpc('my_groups'), fetchProducts()]).then(
+      ([groupsRes, rows]) => {
+        if (cancelled) return
+        if (groupsRes.error) {
+          setError(friendlyError(groupsRes.error))
+          return
+        }
+        const groups = (groupsRes.data as { id: number; name: string }[] | null) ?? []
+        setNoGroups(groups.length === 0)
+        setProducts(rows)
       },
       (e: unknown) => {
         if (!cancelled) setError(friendlyError(e))
@@ -31,8 +40,15 @@ export default function ProductsPage() {
       <ShopNav />
       <h1 className="mb-4 text-2xl font-bold">Products</h1>
       <ErrorNote message={error} />
-      {!products && !error && <p className="text-stone-500">Loading...</p>}
-      {products?.length === 0 && <p className="text-stone-600">Nothing is on sale right now.</p>}
+      {!products && !error && <p className="text-stone-600">Loading...</p>}
+      {products && noGroups && (
+        <p className="rounded-xl bg-white p-4 text-stone-700 shadow-sm ring-1 ring-stone-200">
+          You&apos;ll be able to order once we&apos;ve added you to a group.
+        </p>
+      )}
+      {products && !noGroups && products.length === 0 && (
+        <p className="text-stone-600">Nothing is on sale right now.</p>
+      )}
       <ul className="space-y-3">
         {products?.map((p) => {
           const inCart = cart.lines.find((l) => l.productId === p.id)?.quantity ?? 0
