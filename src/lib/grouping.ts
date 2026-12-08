@@ -1,5 +1,3 @@
-import { compareApartments } from './apartments'
-
 export type OrderStatus = 'pending' | 'fulfilled' | 'cancelled'
 
 export type AdminOrder = {
@@ -11,9 +9,10 @@ export type AdminOrder = {
   refunded: boolean
   refund_due: boolean
   customer_id: string
-  username: string
   full_name: string
-  apartment: string
+  phone: string
+  group_id: number
+  group_name: string
   items: { product_id: number; product_name: string; unit_price_paise: number; quantity: number }[]
 }
 
@@ -21,7 +20,7 @@ export type OrderFilter = {
   statuses?: string[]
   paid?: boolean
   refundDue?: boolean
-  apartment?: string
+  groupId?: number
   customerId?: string
   search?: string
 }
@@ -33,22 +32,21 @@ export function filterOrders(orders: AdminOrder[], f: OrderFilter): AdminOrder[]
       (!f.statuses?.length || f.statuses.includes(o.status)) &&
       (f.paid === undefined || o.paid === f.paid) &&
       (!f.refundDue || o.refund_due) &&
-      (!f.apartment || o.apartment === f.apartment) &&
+      (!f.groupId || o.group_id === f.groupId) &&
       (!f.customerId || o.customer_id === f.customerId) &&
-      (!q || o.full_name.toLowerCase().includes(q) || o.username.toLowerCase().includes(q)),
+      (!q || o.full_name.toLowerCase().includes(q) || o.phone.includes(q)),
   )
 }
 
-export function groupByApartment(orders: AdminOrder[]) {
-  const map = new Map<string, { apartment: string; orders: AdminOrder[]; totalPaise: number }>()
+export function groupByGroup(orders: AdminOrder[]) {
+  const map = new Map<number, { groupId: number; groupName: string; orders: AdminOrder[]; totalPaise: number }>()
   for (const o of orders) {
-    const g = map.get(o.apartment) ?? { apartment: o.apartment, orders: [], totalPaise: 0 }
+    const g = map.get(o.group_id) ?? { groupId: o.group_id, groupName: o.group_name, orders: [], totalPaise: 0 }
     g.orders.push(o)
-    // A cancelled order is listed but not counted: its stock is back and nothing is owed.
     if (o.status !== 'cancelled') g.totalPaise += o.total_paise
-    map.set(o.apartment, g)
+    map.set(o.group_id, g)
   }
-  return [...map.values()].sort((a, b) => compareApartments(a.apartment, b.apartment))
+  return [...map.values()].sort((a, b) => a.groupName.localeCompare(b.groupName))
 }
 
 export function groupByProduct(orders: AdminOrder[]) {
@@ -58,7 +56,16 @@ export function groupByProduct(orders: AdminOrder[]) {
       productId: number
       productName: string
       totalQuantity: number
-      buyers: { fullName: string; apartment: string; quantity: number; orderId: number; status: string }[]
+      groupTotals: Map<string, number>
+      buyers: {
+        fullName: string
+        phone: string
+        groupName: string
+        quantity: number
+        unitPricePaise: number
+        orderId: number
+        status: OrderStatus
+      }[]
     }
   >()
   for (const o of orders) {
@@ -67,20 +74,33 @@ export function groupByProduct(orders: AdminOrder[]) {
         productId: it.product_id,
         productName: it.product_name,
         totalQuantity: 0,
+        groupTotals: new Map<string, number>(),
         buyers: [],
       }
-      if (o.status !== 'cancelled') g.totalQuantity += it.quantity
+      if (o.status !== 'cancelled') {
+        g.totalQuantity += it.quantity
+        g.groupTotals.set(o.group_name, (g.groupTotals.get(o.group_name) ?? 0) + it.quantity)
+      }
       g.buyers.push({
         fullName: o.full_name,
-        apartment: o.apartment,
+        phone: o.phone,
+        groupName: o.group_name,
         quantity: it.quantity,
+        unitPricePaise: it.unit_price_paise,
         orderId: o.id,
         status: o.status,
       })
       map.set(it.product_id, g)
     }
   }
-  return [...map.values()].sort((a, b) => a.productName.localeCompare(b.productName))
+  return [...map.values()]
+    .map(({ groupTotals, ...rest }) => ({
+      ...rest,
+      byGroup: [...groupTotals.entries()]
+        .map(([groupName, quantity]) => ({ groupName, quantity }))
+        .sort((a, b) => a.groupName.localeCompare(b.groupName)),
+    }))
+    .sort((a, b) => a.productName.localeCompare(b.productName))
 }
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000

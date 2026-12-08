@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ErrorNote, Layout } from '../../components/Layout'
-import { compareApartments } from '../../lib/apartments'
 import { friendlyError } from '../../lib/errors'
 import { filterOrders, istRangeToUtc, type AdminOrder } from '../../lib/grouping'
 import { fetchAdminOrders } from './adminApi'
@@ -21,7 +20,7 @@ type Filters = {
   status: string
   paid: '' | 'yes' | 'no'
   refundDue: boolean
-  apartment: string
+  groupId: string
   customerId: string
   search: string
   from: string
@@ -32,7 +31,7 @@ const EMPTY: Filters = {
   status: '',
   paid: '',
   refundDue: false,
-  apartment: '',
+  groupId: '',
   customerId: '',
   search: '',
   from: '',
@@ -52,7 +51,6 @@ export default function AdminLayout() {
   const [refreshing, setRefreshing] = useState(false)
 
   const { from, to } = filters
-  // Only the newest request may update the list, so a slow old response cannot overwrite a newer one.
   const latest = useRef(0)
   const load = useCallback(async () => {
     const id = ++latest.current
@@ -67,7 +65,6 @@ export default function AdminLayout() {
     }
   }, [from, to])
 
-  // Load on mount and whenever the date range changes.
   useEffect(() => {
     if (!ordersView) return
     const id = ++latest.current
@@ -92,34 +89,45 @@ export default function AdminLayout() {
 
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters((f) => ({ ...f, [k]: v }))
 
-  // The selected value stays an option even when the date range leaves it with no orders.
-  const apartments = useMemo(
-    () => [...new Set([...(all ?? []).map((o) => o.apartment), ...(filters.apartment ? [filters.apartment] : [])])].sort(compareApartments),
-    [all, filters.apartment],
-  )
-  const residents = useMemo(() => {
+  const groups = useMemo(() => {
+    const m = new Map<number, string>()
+    for (const o of all ?? []) m.set(o.group_id, o.group_name)
+    if (filters.groupId) {
+      const id = Number(filters.groupId)
+      if (!m.has(id)) m.set(id, 'Selected group (no orders in range)')
+    }
+    return [...m].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [all, filters.groupId])
+
+  const customers = useMemo(() => {
     const m = new Map<string, string>()
     for (const o of all ?? []) m.set(o.customer_id, o.full_name)
-    if (filters.customerId && !m.has(filters.customerId)) m.set(filters.customerId, 'Selected resident (no orders in range)')
+    if (filters.customerId && !m.has(filters.customerId)) m.set(filters.customerId, 'Selected customer (no orders in range)')
     return [...m].sort((a, b) => a[1].localeCompare(b[1]))
   }, [all, filters.customerId])
 
   const orders = useMemo(
     () =>
       filterOrders(all ?? [], {
-        // The By views have their own pending / all switch instead of the status select.
         statuses: isList ? (filters.status ? [filters.status] : undefined) : includeAll ? undefined : ['pending'],
         paid: filters.paid === '' ? undefined : filters.paid === 'yes',
         refundDue: isList && filters.refundDue,
-        apartment: filters.apartment,
+        groupId: filters.groupId ? Number(filters.groupId) : undefined,
         customerId: filters.customerId,
         search: filters.search,
       }),
     [all, filters, isList, includeAll],
   )
 
-  const activeCount =
-    [filters.status && isList, filters.paid, isList && filters.refundDue, filters.apartment, filters.customerId, filters.from, filters.to].filter(Boolean).length
+  const activeCount = [
+    filters.status && isList,
+    filters.paid,
+    isList && filters.refundDue,
+    filters.groupId,
+    filters.customerId,
+    filters.from,
+    filters.to,
+  ].filter(Boolean).length
 
   return (
     <Layout>
@@ -127,8 +135,8 @@ export default function AdminLayout() {
         <NavLink to="/admin/orders" end className={(s) => `${tab(s)} col-span-2`}>
           Orders
         </NavLink>
-        <NavLink to="/admin/by-apartment" className={(s) => `${tab(s)} col-span-2`}>
-          By apartment
+        <NavLink to="/admin/by-group" className={(s) => `${tab(s)} col-span-2`}>
+          By group
         </NavLink>
         <NavLink to="/admin/by-product" className={(s) => `${tab(s)} col-span-2`}>
           By product
@@ -149,8 +157,8 @@ export default function AdminLayout() {
             <div className="flex gap-2">
               <input
                 type="search"
-                aria-label="Search name or username"
-                placeholder="Search name or username"
+                aria-label="Search name or phone"
+                placeholder="Search name or phone"
                 value={filters.search}
                 onChange={(e) => set('search', e.target.value)}
                 className={`${control} min-w-0 flex-1`}
@@ -182,7 +190,7 @@ export default function AdminLayout() {
                     <select value={filters.status} onChange={(e) => set('status', e.target.value)} className={control}>
                       <option value="">All</option>
                       <option value="pending">Pending</option>
-                      <option value="completed">Completed</option>
+                      <option value="fulfilled">Fulfilled</option>
                       <option value="cancelled">Cancelled</option>
                     </select>
                   </label>
@@ -200,21 +208,21 @@ export default function AdminLayout() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-stone-700">Apartment</span>
-                  <select value={filters.apartment} onChange={(e) => set('apartment', e.target.value)} className={control}>
+                  <span className="mb-1 block text-xs font-medium text-stone-700">Group</span>
+                  <select value={filters.groupId} onChange={(e) => set('groupId', e.target.value)} className={control}>
                     <option value="">All</option>
-                    {apartments.map((a) => (
-                      <option key={a} value={a}>
-                        {a}
+                    {groups.map(([id, name]) => (
+                      <option key={id} value={String(id)}>
+                        {name}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-stone-700">Resident</span>
+                  <span className="mb-1 block text-xs font-medium text-stone-700">Customer</span>
                   <select value={filters.customerId} onChange={(e) => set('customerId', e.target.value)} className={control}>
                     <option value="">All</option>
-                    {residents.map(([id, name]) => (
+                    {customers.map(([id, name]) => (
                       <option key={id} value={id}>
                         {name}
                       </option>
@@ -263,14 +271,14 @@ export default function AdminLayout() {
                   onChange={(e) => setIncludeAll(e.target.checked)}
                   className="size-5"
                 />
-                Include completed and cancelled
+                Include fulfilled and cancelled
               </label>
             )}
             <ErrorNote message={error} />
           </div>
 
           {all === null && !error ? (
-            <p className="text-stone-500">Loading...</p>
+            <p className="text-stone-600">Loading...</p>
           ) : (
             <AdminContext.Provider value={{ orders, reload }}>
               <Outlet />

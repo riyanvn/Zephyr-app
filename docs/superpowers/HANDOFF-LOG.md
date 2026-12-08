@@ -15,6 +15,19 @@
   - `npm run build` — passed (`tsc -b && vite build`)
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
 
+## 2026-12-09 — Task 5: Admin orders views
+
+- **What I did:**
+  - Updated `src/lib/grouping.ts` (`AdminOrder` with `phone`, `group_id`, `group_name`; `filterOrders` with `groupId` and name/phone search; replaced `groupByApartment` with `groupByGroup`; updated `groupByProduct` with `byGroup` quantities and `phone`, `groupName`, `unitPricePaise` per buyer).
+  - Replaced `src/features/admin/ByApartmentPage.tsx` with `src/features/admin/ByGroupPage.tsx` and updated `/admin/by-group` in `src/App.tsx`.
+  - Updated `src/features/admin/ByProductPage.tsx`, `OrdersPage.tsx`, and `AdminLayout.tsx` (`By group` tab, `Search name or phone`, `Group` and `Customer` filters, `Fulfilled` status option, `"Include fulfilled and cancelled"` toggle, `text-stone-600` contrast).
+  - Updated `tests/unit/grouping.test.ts` and `tests/e2e/admin-orders.spec.ts` (including axe-core and 390x844 overflow checks).
+- **Tests run:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npx playwright test tests/e2e/admin-orders.spec.ts` — 7 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
 ## 2026-12-09 — Task 3: Sign-up, login and session screens
 
 - **What I did:**
@@ -25,6 +38,19 @@
   - Updated `tests/e2e/auth.spec.ts` for phone sign-up/login, no-group state, axe-core checks, and 390x844 overflow checks.
 - **Tests run:**
   - `npx playwright test tests/e2e/auth.spec.ts` — 10 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
+## 2026-12-09 — Task 5: Admin orders views
+
+- **What I did:**
+  - Updated `src/lib/grouping.ts` (`AdminOrder` with `phone`, `group_id`, `group_name`; `filterOrders` with `groupId` and name/phone search; replaced `groupByApartment` with `groupByGroup`; updated `groupByProduct` with `byGroup` quantities and `phone`, `groupName`, `unitPricePaise` per buyer).
+  - Replaced `src/features/admin/ByApartmentPage.tsx` with `src/features/admin/ByGroupPage.tsx` and updated `/admin/by-group` in `src/App.tsx`.
+  - Updated `src/features/admin/ByProductPage.tsx`, `OrdersPage.tsx`, and `AdminLayout.tsx` (`By group` tab, `Search name or phone`, `Group` and `Customer` filters, `Fulfilled` status option, `"Include fulfilled and cancelled"` toggle, `text-stone-600` contrast).
+  - Updated `tests/unit/grouping.test.ts` and `tests/e2e/admin-orders.spec.ts` (including axe-core and 390x844 overflow checks).
+- **Tests run:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npx playwright test tests/e2e/admin-orders.spec.ts` — 7 passed (0 failed)
   - `npm run build` — passed
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
   - Remaining e2e specs (`shop`, `mobile-shop`, `admin-orders`, `admin-manage`) still target v1 UI until Tasks 4-6.
@@ -44,6 +70,19 @@
   - `npm run test:db` — 8 files, 252 passed
   - `npm run test:emulator` — 1 file, 36 passed
   - `npx playwright test tests/e2e/auth.spec.ts tests/e2e/shop.spec.ts tests/e2e/mobile-shop.spec.ts` — 18 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
+## 2026-12-09 — Task 5: Admin orders views
+
+- **What I did:**
+  - Updated `src/lib/grouping.ts` (`AdminOrder` with `phone`, `group_id`, `group_name`; `filterOrders` with `groupId` and name/phone search; replaced `groupByApartment` with `groupByGroup`; updated `groupByProduct` with `byGroup` quantities and `phone`, `groupName`, `unitPricePaise` per buyer).
+  - Replaced `src/features/admin/ByApartmentPage.tsx` with `src/features/admin/ByGroupPage.tsx` and updated `/admin/by-group` in `src/App.tsx`.
+  - Updated `src/features/admin/ByProductPage.tsx`, `OrdersPage.tsx`, and `AdminLayout.tsx` (`By group` tab, `Search name or phone`, `Group` and `Customer` filters, `Fulfilled` status option, `"Include fulfilled and cancelled"` toggle, `text-stone-600` contrast).
+  - Updated `tests/unit/grouping.test.ts` and `tests/e2e/admin-orders.spec.ts` (including axe-core and 390x844 overflow checks).
+- **Tests run:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npx playwright test tests/e2e/admin-orders.spec.ts` — 7 passed (0 failed)
   - `npm run build` — passed
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
   - `npm run test:e2e` — not run yet (expected red until Tasks 3-6 update UI/admin screens).
@@ -65,6 +104,19 @@
   - `npm run build` — passed (`tsc -b && vite build`)
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
 
+## 2026-12-09 — Task 5: Admin orders views
+
+- **What I did:**
+  - Updated `src/lib/grouping.ts` (`AdminOrder` with `phone`, `group_id`, `group_name`; `filterOrders` with `groupId` and name/phone search; replaced `groupByApartment` with `groupByGroup`; updated `groupByProduct` with `byGroup` quantities and `phone`, `groupName`, `unitPricePaise` per buyer).
+  - Replaced `src/features/admin/ByApartmentPage.tsx` with `src/features/admin/ByGroupPage.tsx` and updated `/admin/by-group` in `src/App.tsx`.
+  - Updated `src/features/admin/ByProductPage.tsx`, `OrdersPage.tsx`, and `AdminLayout.tsx` (`By group` tab, `Search name or phone`, `Group` and `Customer` filters, `Fulfilled` status option, `"Include fulfilled and cancelled"` toggle, `text-stone-600` contrast).
+  - Updated `tests/unit/grouping.test.ts` and `tests/e2e/admin-orders.spec.ts` (including axe-core and 390x844 overflow checks).
+- **Tests run:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npx playwright test tests/e2e/admin-orders.spec.ts` — 7 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
 ## 2026-12-09 — Task 3: Sign-up, login and session screens
 
 - **What I did:**
@@ -75,6 +127,19 @@
   - Updated `tests/e2e/auth.spec.ts` for phone sign-up/login, no-group state, axe-core checks, and 390x844 overflow checks.
 - **Tests run:**
   - `npx playwright test tests/e2e/auth.spec.ts` — 10 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
+## 2026-12-09 — Task 5: Admin orders views
+
+- **What I did:**
+  - Updated `src/lib/grouping.ts` (`AdminOrder` with `phone`, `group_id`, `group_name`; `filterOrders` with `groupId` and name/phone search; replaced `groupByApartment` with `groupByGroup`; updated `groupByProduct` with `byGroup` quantities and `phone`, `groupName`, `unitPricePaise` per buyer).
+  - Replaced `src/features/admin/ByApartmentPage.tsx` with `src/features/admin/ByGroupPage.tsx` and updated `/admin/by-group` in `src/App.tsx`.
+  - Updated `src/features/admin/ByProductPage.tsx`, `OrdersPage.tsx`, and `AdminLayout.tsx` (`By group` tab, `Search name or phone`, `Group` and `Customer` filters, `Fulfilled` status option, `"Include fulfilled and cancelled"` toggle, `text-stone-600` contrast).
+  - Updated `tests/unit/grouping.test.ts` and `tests/e2e/admin-orders.spec.ts` (including axe-core and 390x844 overflow checks).
+- **Tests run:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npx playwright test tests/e2e/admin-orders.spec.ts` — 7 passed (0 failed)
   - `npm run build` — passed
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
   - Remaining e2e specs (`shop`, `mobile-shop`, `admin-orders`, `admin-manage`) still target v1 UI until Tasks 4-6.
@@ -94,5 +159,18 @@
   - `npm run test:db` — 8 files, 252 passed
   - `npm run test:emulator` — 1 file, 36 passed
   - `npx playwright test tests/e2e/auth.spec.ts tests/e2e/shop.spec.ts tests/e2e/mobile-shop.spec.ts` — 18 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
+## 2026-12-09 — Task 5: Admin orders views
+
+- **What I did:**
+  - Updated `src/lib/grouping.ts` (`AdminOrder` with `phone`, `group_id`, `group_name`; `filterOrders` with `groupId` and name/phone search; replaced `groupByApartment` with `groupByGroup`; updated `groupByProduct` with `byGroup` quantities and `phone`, `groupName`, `unitPricePaise` per buyer).
+  - Replaced `src/features/admin/ByApartmentPage.tsx` with `src/features/admin/ByGroupPage.tsx` and updated `/admin/by-group` in `src/App.tsx`.
+  - Updated `src/features/admin/ByProductPage.tsx`, `OrdersPage.tsx`, and `AdminLayout.tsx` (`By group` tab, `Search name or phone`, `Group` and `Customer` filters, `Fulfilled` status option, `"Include fulfilled and cancelled"` toggle, `text-stone-600` contrast).
+  - Updated `tests/unit/grouping.test.ts` and `tests/e2e/admin-orders.spec.ts` (including axe-core and 390x844 overflow checks).
+- **Tests run:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npx playwright test tests/e2e/admin-orders.spec.ts` — 7 passed (0 failed)
   - `npm run build` — passed
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)

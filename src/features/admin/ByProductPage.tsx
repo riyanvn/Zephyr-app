@@ -1,4 +1,5 @@
-import { groupByProduct, type OrderStatus } from '../../lib/grouping'
+import { formatRupees } from '../../lib/format'
+import { groupByProduct } from '../../lib/grouping'
 import { useAdminData } from './adminContext'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 
@@ -18,21 +19,33 @@ export default function ByProductPage() {
                 <span className="text-lg font-bold" aria-label={`Total quantity of ${r.productName}`}>
                   {r.totalQuantity}
                 </span>
-                <span aria-hidden="true" className="text-stone-500 group-open:rotate-90">
+                <span aria-hidden="true" className="text-stone-600 group-open:rotate-90">
                   ›
                 </span>
               </span>
             </summary>
+            {r.byGroup.length > 0 && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-stone-200 bg-stone-50 px-4 py-2 text-xs font-medium text-stone-700">
+                {r.byGroup.map((g) => (
+                  <span key={g.groupName}>
+                    {g.groupName}: {g.quantity}
+                  </span>
+                ))}
+              </div>
+            )}
             <ul className="divide-y divide-stone-200 border-t border-stone-200 px-4">
               {r.buyers.map((b) => (
-                <li key={`${b.orderId}`} className="flex items-start justify-between gap-3 py-2 text-sm">
+                <li key={b.orderId} className="flex items-start justify-between gap-3 py-2 text-sm">
                   <span className="min-w-0">
-                    <span className="font-medium">{b.fullName}</span>, {b.apartment}
+                    <span className="font-medium">{b.fullName}</span> ({b.phone}) · {b.groupName}
                     <span className="block text-xs text-stone-600">
-                      Order #{b.orderId} · <span className={`rounded-full px-2 py-0.5 font-semibold ${STATUS_STYLE[b.status as OrderStatus]}`}>{STATUS_LABEL[b.status as OrderStatus]}</span>
+                      Order #{b.orderId} · {formatRupees(b.unitPricePaise)} ·{' '}
+                      <span className={`rounded-full px-2 py-0.5 font-semibold ${STATUS_STYLE[b.status]}`}>
+                        {STATUS_LABEL[b.status]}
+                      </span>
                     </span>
                   </span>
-                  <span className={`shrink-0 font-semibold ${b.status === 'cancelled' ? 'text-stone-500 line-through' : ''}`}>
+                  <span className={`shrink-0 font-semibold ${b.status === 'cancelled' ? 'text-stone-600 line-through' : ''}`}>
                     x {b.quantity}
                   </span>
                 </li>

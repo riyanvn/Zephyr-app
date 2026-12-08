@@ -1,31 +1,31 @@
 import { formatIST, formatRupees } from '../../lib/format'
-import { groupByApartment, type OrderStatus } from '../../lib/grouping'
+import { groupByGroup } from '../../lib/grouping'
 import { useAdminData } from './adminContext'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 
-export default function ByApartmentPage() {
+export default function ByGroupPage() {
   const { orders } = useAdminData()
-  const groups = groupByApartment(orders)
+  const groups = groupByGroup(orders)
   if (groups.length === 0) return <p className="text-stone-600">No orders to show.</p>
   return (
     <ul className="space-y-4">
       {groups.map((g) => (
-        <li key={g.apartment} data-testid="apartment-group" className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
+        <li key={g.groupId} data-testid="order-group" className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-lg font-bold">Apartment {g.apartment}</h2>
-            <p className="font-bold" aria-label={`Total for ${g.apartment}`}>
+            <h2 className="text-lg font-bold">{g.groupName}</h2>
+            <p className="font-bold" aria-label={`Total for ${g.groupName}`}>
               {formatRupees(g.totalPaise)}
             </p>
           </div>
           <ul className="mt-2 divide-y divide-stone-200">
             {g.orders.map((o) => (
-              <li key={o.id} className={`py-3 ${o.status === 'cancelled' ? 'text-stone-500' : ''}`}>
+              <li key={o.id} className={`py-3 ${o.status === 'cancelled' ? 'text-stone-600' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-sm font-medium">
-                    #{o.id}, {o.full_name}
+                    #{o.id}, {o.full_name} ({o.phone})
                   </p>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[o.status as OrderStatus]}`}>
-                    {STATUS_LABEL[o.status as OrderStatus]}
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[o.status]}`}>
+                    {STATUS_LABEL[o.status]}
                   </span>
                 </div>
                 <p className="text-xs text-stone-600">{formatIST(o.created_at)}</p>

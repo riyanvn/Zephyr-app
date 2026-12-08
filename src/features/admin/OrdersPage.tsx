@@ -44,7 +44,7 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
       </div>
       <p className="text-sm text-stone-600">{formatIST(o.created_at)}</p>
       <p className="mt-1 text-sm font-medium">
-        {o.full_name} <span className="font-normal text-stone-600">({o.username})</span>, {o.apartment}
+        {o.group_name} · {o.full_name} <span className="font-normal text-stone-600">({o.phone})</span>
       </p>
       <ul className="mt-2 space-y-1 text-sm">
         {o.items.map((it) => (
@@ -70,7 +70,7 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
           className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 text-base disabled:opacity-60"
         >
           <option value="pending">Pending</option>
-          <option value="completed">Completed</option>
+          <option value="fulfilled">Fulfilled</option>
           <option value="cancelled">Cancelled</option>
         </select>
         <label className={check}>

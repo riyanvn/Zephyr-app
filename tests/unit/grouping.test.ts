@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   filterOrders,
-  groupByApartment,
+  groupByGroup,
   groupByProduct,
   istRangeToUtc,
   type AdminOrder,
@@ -19,22 +19,23 @@ function order(p: Partial<AdminOrder> & { items?: AdminOrder['items'] }): AdminO
     refunded: false,
     refund_due: false,
     customer_id: 'c1',
-    username: 'user',
     full_name: 'Some One',
-    apartment: '1A',
+    phone: '9000000002',
+    group_id: 1,
+    group_name: 'North',
     items: [],
     ...p,
   }
 }
 
-describe('groupByApartment', () => {
-  it('puts 2A before 10A and sums totals', () => {
-    const groups = groupByApartment([
-      order({ apartment: '10A', total_paise: 5000 }),
-      order({ apartment: '2A', total_paise: 1000 }),
-      order({ apartment: '2A', total_paise: 2500 }),
+describe('groupByGroup', () => {
+  it('sorts groups by name and sums totals', () => {
+    const groups = groupByGroup([
+      order({ group_id: 2, group_name: 'South', total_paise: 5000 }),
+      order({ group_id: 1, group_name: 'North', total_paise: 1000 }),
+      order({ group_id: 1, group_name: 'North', total_paise: 2500 }),
     ])
-    expect(groups.map((g) => g.apartment)).toEqual(['2A', '10A'])
+    expect(groups.map((g) => g.groupName)).toEqual(['North', 'South'])
     expect(groups[0].totalPaise).toBe(3500)
     expect(groups[0].orders).toHaveLength(2)
     expect(groups[1].totalPaise).toBe(5000)
@@ -42,60 +43,94 @@ describe('groupByApartment', () => {
 })
 
 describe('cancelled orders are listed but not counted', () => {
-  it('groupByApartment leaves them out of the total', () => {
-    const [g] = groupByApartment([
-      order({ apartment: '2A', total_paise: 1000 }),
-      order({ apartment: '2A', total_paise: 7000, status: 'cancelled' }),
+  it('groupByGroup leaves them out of the total', () => {
+    const [g] = groupByGroup([
+      order({ group_id: 1, group_name: 'North', total_paise: 1000 }),
+      order({ group_id: 1, group_name: 'North', total_paise: 7000, status: 'cancelled' }),
     ])
     expect(g.orders).toHaveLength(2)
     expect(g.totalPaise).toBe(1000)
   })
-  it('groupByProduct leaves them out of the quantity but still lists the buyer', () => {
+  it('groupByProduct leaves them out of totalQuantity and byGroup, but still lists the buyer', () => {
     const [row] = groupByProduct([
-      order({ id: 1, items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 1, quantity: 1 }] }),
-      order({ id: 2, status: 'cancelled', items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 1, quantity: 7 }] }),
+      order({
+        id: 1,
+        group_name: 'North',
+        items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 12000, quantity: 1 }],
+      }),
+      order({
+        id: 2,
+        group_name: 'South',
+        status: 'cancelled',
+        items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 13000, quantity: 7 }],
+      }),
     ])
     expect(row.totalQuantity).toBe(1)
+    expect(row.byGroup).toEqual([{ groupName: 'North', quantity: 1 }])
     expect(row.buyers.map((b) => b.orderId)).toEqual([1, 2])
   })
 })
 
 describe('groupByProduct', () => {
-  it('sums a product across orders and lists each buyer, sorted by name', () => {
+  it('sums a product across groups with per-group breakdown and buyers', () => {
     const rows = groupByProduct([
       order({
         id: 7,
         full_name: 'Meera',
-        apartment: '4B',
+        phone: '9000000002',
+        group_id: 1,
+        group_name: 'North',
         items: [
-          { product_id: 2, product_name: 'Chutney', unit_price_paise: 100, quantity: 1 },
-          { product_id: 1, product_name: 'Pickle', unit_price_paise: 200, quantity: 2 },
+          { product_id: 2, product_name: 'Lime', unit_price_paise: 8000, quantity: 1 },
+          { product_id: 1, product_name: 'Mango', unit_price_paise: 12000, quantity: 2 },
         ],
       }),
       order({
         id: 8,
         full_name: 'Arjun',
-        apartment: '2A',
+        phone: '9000000003',
+        group_id: 2,
+        group_name: 'South',
         status: 'fulfilled',
-        items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 200, quantity: 3 }],
+        items: [{ product_id: 1, product_name: 'Mango', unit_price_paise: 13000, quantity: 3 }],
       }),
     ])
-    expect(rows.map((r) => r.productName)).toEqual(['Chutney', 'Pickle'])
-    const pickle = rows[1]
-    expect(pickle.productId).toBe(1)
-    expect(pickle.totalQuantity).toBe(5)
-    expect(pickle.buyers).toEqual([
-      { fullName: 'Meera', apartment: '4B', quantity: 2, orderId: 7, status: 'pending' },
-      { fullName: 'Arjun', apartment: '2A', quantity: 3, orderId: 8, status: 'fulfilled' },
+    expect(rows.map((r) => r.productName)).toEqual(['Lime', 'Mango'])
+    const mango = rows[1]
+    expect(mango.productId).toBe(1)
+    expect(mango.totalQuantity).toBe(5)
+    expect(mango.byGroup).toEqual([
+      { groupName: 'North', quantity: 2 },
+      { groupName: 'South', quantity: 3 },
+    ])
+    expect(mango.buyers).toEqual([
+      {
+        fullName: 'Meera',
+        phone: '9000000002',
+        groupName: 'North',
+        quantity: 2,
+        unitPricePaise: 12000,
+        orderId: 7,
+        status: 'pending',
+      },
+      {
+        fullName: 'Arjun',
+        phone: '9000000003',
+        groupName: 'South',
+        quantity: 3,
+        unitPricePaise: 13000,
+        orderId: 8,
+        status: 'fulfilled',
+      },
     ])
   })
 })
 
 describe('filterOrders', () => {
   const all = [
-    order({ id: 1, status: 'pending', paid: false, username: 'meera', full_name: 'Meera Nair', apartment: '4B', customer_id: 'm' }),
-    order({ id: 2, status: 'fulfilled', paid: true, username: 'arjun', full_name: 'Arjun Rao', apartment: '2A', customer_id: 'a' }),
-    order({ id: 3, status: 'cancelled', paid: true, refund_due: true, username: 'arjun', full_name: 'Arjun Rao', apartment: '2A', customer_id: 'a' }),
+    order({ id: 1, status: 'pending', paid: false, phone: '9000000002', full_name: 'Meera Nair', group_id: 1, group_name: 'North', customer_id: 'm' }),
+    order({ id: 2, status: 'fulfilled', paid: true, phone: '9000000003', full_name: 'Arjun Rao', group_id: 2, group_name: 'South', customer_id: 'a' }),
+    order({ id: 3, status: 'cancelled', paid: true, refund_due: true, phone: '9000000003', full_name: 'Arjun Rao', group_id: 2, group_name: 'South', customer_id: 'a' }),
   ]
   const ids = (xs: AdminOrder[]) => xs.map((o) => o.id)
 
@@ -113,13 +148,13 @@ describe('filterOrders', () => {
   it('refundDue keeps only refund-due orders', () => {
     expect(ids(filterOrders(all, { refundDue: true }))).toEqual([3])
   })
-  it('apartment and resident', () => {
-    expect(ids(filterOrders(all, { apartment: '2A' }))).toEqual([2, 3])
+  it('groupId and customerId', () => {
+    expect(ids(filterOrders(all, { groupId: 2 }))).toEqual([2, 3])
     expect(ids(filterOrders(all, { customerId: 'm' }))).toEqual([1])
   })
-  it('search matches name or username, case-insensitively', () => {
+  it('search matches name or phone, case-insensitively', () => {
     expect(ids(filterOrders(all, { search: 'mee' }))).toEqual([1])
-    expect(ids(filterOrders(all, { search: 'ARJ' }))).toEqual([2, 3])
+    expect(ids(filterOrders(all, { search: '0003' }))).toEqual([2, 3])
     expect(ids(filterOrders(all, { search: 'rao' }))).toEqual([2, 3])
     expect(ids(filterOrders(all, { search: '  ' }))).toEqual([1, 2, 3])
   })
