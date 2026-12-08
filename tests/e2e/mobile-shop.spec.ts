@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { expectAccessible, expectNoOverflow } from './a11y'
 
 const URL = 'http://127.0.0.1:54321'
 const ANON_KEY =
@@ -8,29 +9,36 @@ const PASSWORD = 'test-pass-1'
 
 test.use({ viewport: { width: 390, height: 844 } })
 
-async function noHorizontalOverflow(page: Page) {
-  // String expressions run in the browser; the test tsconfig has no DOM types.
-  const m = (await page.evaluate(
-    '({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth })',
-  )) as { scroll: number; client: number }
-  expect(m.scroll).toBeLessThanOrEqual(m.client)
+async function createResidentInNorth() {
+  const admin = createClient(URL, ANON_KEY, { auth: { persistSession: false } })
+  const signAdmin = await admin.auth.signInWithPassword({ email: '9000000001@residents.invalid', password: PASSWORD })
+  if (signAdmin.error) throw signAdmin.error
+
+  const head = 6 + Math.floor(Math.random() * 4)
+  const tail = String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0')
+  const phone = `${head}${tail}`
+  const client = createClient(URL, ANON_KEY, { auth: { persistSession: false } })
+  const { data, error } = await client.auth.signUp({
+    email: `${phone}@residents.invalid`,
+    password: PASSWORD,
+    options: { data: { phone, full_name: 'Mobile Tester With A Long Name', address: '12-C Lake View' } },
+  })
+  if (error) throw error
+  const add = await admin.rpc('admin_add_member', { p_group_id: 1, p_user_id: data.user!.id })
+  if (add.error) throw add.error
+  return { phone, client }
 }
 
-test('products, cart and orders fit a 390px phone and show a keyboard focus ring', async ({ page }) => {
-  const username = `mob_${Math.random().toString(36).slice(2, 10)}`
-  const client = createClient(URL, ANON_KEY, { auth: { persistSession: false } })
-  const { error } = await client.auth.signUp({
-    email: `${username}@residents.invalid`,
-    password: PASSWORD,
-    options: { data: { username, full_name: 'Mobile Tester With A Long Name', apartment: '12-C' } },
+test('products, cart and orders fit a 390px phone, pass axe, and show a keyboard focus ring', async ({ page }) => {
+  const { phone, client } = await createResidentInNorth()
+  const placed = await client.rpc('place_order', {
+    p_group_id: 1,
+    p_items: [{ product_id: 1, quantity: 2 }],
   })
-  expect(error).toBeNull()
-  // One placed order to show on My orders (stock of the seed pickle is plentiful).
-  const placed = await client.rpc('place_order', { p_items: [{ product_id: 1, quantity: 2 }] })
   expect(placed.error).toBeNull()
 
   await page.goto('/login')
-  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Mobile number').fill(phone)
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Log in' }).click()
   await expect(page).toHaveURL('/')
@@ -40,10 +48,10 @@ test('products, cart and orders fit a 390px phone and show a keyboard focus ring
 
   await page.getByRole('button', { name: 'Add to cart' }).first().click()
   await expect(page.getByText('in your cart').first()).toBeVisible()
-  await noHorizontalOverflow(page)
+  await expectNoOverflow(page)
+  await expectAccessible(page)
   await shot('products')
 
-  // Keyboard: Tab to the first control and check that it draws an outline.
   await page.keyboard.press('Tab')
   const outline = (await page.evaluate(`(() => {
     const el = document.activeElement
@@ -58,36 +66,31 @@ test('products, cart and orders fit a 390px phone and show a keyboard focus ring
   await page.getByRole('link', { name: /Cart/ }).click()
   await expect(page).toHaveURL('/cart')
   await expect(page.getByTestId('cart-total')).toBeVisible()
-  await noHorizontalOverflow(page)
+  await expectNoOverflow(page)
+  await expectAccessible(page)
   await shot('cart')
 
   await page.getByRole('link', { name: /My orders/ }).click()
   await expect(page.getByTestId('order').first()).toBeVisible()
-  await noHorizontalOverflow(page)
+  await expectNoOverflow(page)
+  await expectAccessible(page)
   await shot('orders')
 })
 
 test('quantity field can be cleared while typing; empty or 0 changes nothing', async ({ page }) => {
-  const username = `qty_${Math.random().toString(36).slice(2, 10)}`
-  const client = createClient(URL, ANON_KEY, { auth: { persistSession: false } })
-  const { error } = await client.auth.signUp({
-    email: `${username}@residents.invalid`,
-    password: PASSWORD,
-    options: { data: { username, full_name: 'Qty Tester', apartment: '1A' } },
-  })
-  expect(error).toBeNull()
+  const { phone } = await createResidentInNorth()
   await page.goto('/login')
-  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Mobile number').fill(phone)
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Log in' }).click()
   await page
     .getByRole('listitem')
-    .filter({ hasText: 'Mango Pickle' })
+    .filter({ hasText: 'Mango pickle' })
     .getByRole('button', { name: 'Add to cart' })
     .click()
   await page.getByRole('link', { name: /Cart/ }).click()
 
-  const qty = page.getByLabel('Quantity of Mango Pickle')
+  const qty = page.getByLabel('Quantity of Mango pickle')
   await qty.fill('')
   await expect(qty).toHaveValue('')
   await qty.blur()
@@ -98,5 +101,5 @@ test('quantity field can be cleared while typing; empty or 0 changes nothing', a
   await qty.fill('4')
   await qty.press('Enter')
   await expect(qty).toHaveValue('4')
-  await expect(page.getByTestId('cart-total')).toHaveText('₹720.00')
+  await expect(page.getByTestId('cart-total')).toHaveText('₹480.00')
 })

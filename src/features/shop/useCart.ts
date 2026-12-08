@@ -3,7 +3,9 @@ import { createContext, useContext } from 'react'
 export type CartLine = { productId: number; quantity: number }
 
 export type Cart = {
+  groupId: number | null
   lines: CartLine[]
+  selectGroup: (groupId: number | null) => void
   add: (productId: number, quantity?: number) => void
   setQuantity: (productId: number, quantity: number) => void
   remove: (productId: number) => void

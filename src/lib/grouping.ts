@@ -1,6 +1,6 @@
 import { compareApartments } from './apartments'
 
-export type OrderStatus = 'pending' | 'completed' | 'cancelled'
+export type OrderStatus = 'pending' | 'fulfilled' | 'cancelled'
 
 export type AdminOrder = {
   id: number

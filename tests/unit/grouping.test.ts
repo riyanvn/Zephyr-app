@@ -76,7 +76,7 @@ describe('groupByProduct', () => {
         id: 8,
         full_name: 'Arjun',
         apartment: '2A',
-        status: 'completed',
+        status: 'fulfilled',
         items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 200, quantity: 3 }],
       }),
     ])
@@ -86,7 +86,7 @@ describe('groupByProduct', () => {
     expect(pickle.totalQuantity).toBe(5)
     expect(pickle.buyers).toEqual([
       { fullName: 'Meera', apartment: '4B', quantity: 2, orderId: 7, status: 'pending' },
-      { fullName: 'Arjun', apartment: '2A', quantity: 3, orderId: 8, status: 'completed' },
+      { fullName: 'Arjun', apartment: '2A', quantity: 3, orderId: 8, status: 'fulfilled' },
     ])
   })
 })
@@ -94,7 +94,7 @@ describe('groupByProduct', () => {
 describe('filterOrders', () => {
   const all = [
     order({ id: 1, status: 'pending', paid: false, username: 'meera', full_name: 'Meera Nair', apartment: '4B', customer_id: 'm' }),
-    order({ id: 2, status: 'completed', paid: true, username: 'arjun', full_name: 'Arjun Rao', apartment: '2A', customer_id: 'a' }),
+    order({ id: 2, status: 'fulfilled', paid: true, username: 'arjun', full_name: 'Arjun Rao', apartment: '2A', customer_id: 'a' }),
     order({ id: 3, status: 'cancelled', paid: true, refund_due: true, username: 'arjun', full_name: 'Arjun Rao', apartment: '2A', customer_id: 'a' }),
   ]
   const ids = (xs: AdminOrder[]) => xs.map((o) => o.id)

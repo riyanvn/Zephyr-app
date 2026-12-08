@@ -8,6 +8,7 @@ const MESSAGES: Record<string, string> = {
   order_too_large: 'This order is too large. Please place it in smaller parts.',
   account_inactive: SWITCHED_OFF,
   user_banned: SWITCHED_OFF,
+  not_in_group: 'You are not a member of that group',
   not_admin: 'Only admins can do that',
   refund_not_applicable: 'A refund does not apply to this order',
   last_admin: 'There must be at least one active admin',

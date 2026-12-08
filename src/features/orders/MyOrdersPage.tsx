@@ -9,6 +9,7 @@ import { ShopNav } from '../shop/ShopNav'
 
 type MyOrder = {
   id: number
+  group_name: string
   status: OrderStatus
   total_paise: number
   created_at: string
@@ -49,7 +50,7 @@ export default function MyOrdersPage() {
     const { error: e } = await supabase.rpc('cancel_my_order', { p_order_id: id })
     if (e) setError(friendlyError(e))
     setConfirming(null)
-    await load() // a refused cancel usually means the order changed, so show its current state
+    await load()
     setBusy(false)
   }
 
@@ -60,7 +61,7 @@ export default function MyOrdersPage() {
       <div className="mb-3">
         <ErrorNote message={error} />
       </div>
-      {!orders && !error && <p className="text-stone-500">Loading...</p>}
+      {!orders && !error && <p className="text-stone-600">Loading...</p>}
       {orders?.length === 0 && <p className="text-stone-600">You have not placed any orders yet.</p>}
       <ul className="space-y-3">
         {orders?.map((o) => (
@@ -70,7 +71,10 @@ export default function MyOrdersPage() {
             className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200"
           >
             <div className="flex items-start justify-between gap-3">
-              <p className="text-sm text-stone-600">{formatIST(o.created_at)}</p>
+              <div>
+                <p className="text-sm font-semibold text-stone-900">{o.group_name}</p>
+                <p className="text-sm text-stone-600">{formatIST(o.created_at)}</p>
+              </div>
               <span className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS_STYLE[o.status]}`}>
                 {STATUS_LABEL[o.status]}
               </span>
@@ -92,7 +96,9 @@ export default function MyOrdersPage() {
             {o.can_cancel &&
               (confirming === o.id ? (
                 <div className="mt-3 space-y-2">
-                  <p className="text-sm font-medium">Cancel this order?</p>
+                  <p className="text-sm font-medium">
+                    Cancel this order? If you&apos;ve already paid, we&apos;ll arrange your refund.
+                  </p>
                   <div className="flex gap-2">
                     <button
                       type="button"

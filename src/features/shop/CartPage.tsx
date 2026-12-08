@@ -5,7 +5,12 @@ import { friendlyError } from '../../lib/errors'
 import { formatRupees } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
 import { useCart } from './useCart'
-import { fetchProducts, type Product } from './products'
+import {
+  fetchGroupCatalogue,
+  fetchMyGroups,
+  type CatalogueProduct,
+  type CustomerGroup,
+} from './products'
 import { ShopNav } from './ShopNav'
 
 const stepper =
@@ -50,17 +55,16 @@ function QuantityInput({
 export default function CartPage() {
   const cart = useCart()
   const navigate = useNavigate()
-  const [products, setProducts] = useState<Product[] | null>(null)
+  const [groups, setGroups] = useState<CustomerGroup[] | null>(null)
+  const [products, setProducts] = useState<CatalogueProduct[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const load = () => fetchProducts().then(setProducts, (e: unknown) => setError(friendlyError(e)))
-
   useEffect(() => {
     let cancelled = false
-    fetchProducts().then(
+    fetchMyGroups().then(
       (rows) => {
-        if (!cancelled) setProducts(rows)
+        if (!cancelled) setGroups(rows)
       },
       (e: unknown) => {
         if (!cancelled) setError(friendlyError(e))
@@ -71,19 +75,54 @@ export default function CartPage() {
     }
   }, [])
 
-  const rows = cart.lines.map((line) => ({ line, product: products?.find((p) => p.id === line.productId) }))
+  const activeGroup =
+    groups && groups.length > 0
+      ? groups.find((g) => g.id === cart.groupId) ?? groups[0]
+      : null
+  const activeGroupId = activeGroup?.id ?? null
+
+  useEffect(() => {
+    if (groups !== null && cart.groupId !== activeGroupId) {
+      cart.selectGroup(activeGroupId)
+    }
+  }, [groups, activeGroupId, cart])
+
+  const loadCatalogue = (groupId: number) =>
+    fetchGroupCatalogue(groupId).then(setProducts, (e: unknown) => setError(friendlyError(e)))
+
+  useEffect(() => {
+    if (activeGroupId === null) return
+    let cancelled = false
+    fetchGroupCatalogue(activeGroupId).then(
+      (rows) => {
+        if (!cancelled) setProducts(rows)
+      },
+      (e: unknown) => {
+        if (!cancelled) setError(friendlyError(e))
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [activeGroupId])
+
+  const rows = cart.lines.map((line) => ({
+    line,
+    product: products?.find((p) => p.product_id === line.productId),
+  }))
   const total = rows.reduce((sum, r) => sum + (r.product ? r.product.price_paise * r.line.quantity : 0), 0)
   const hasMissing = rows.some((r) => !r.product || r.product.stock < 1)
 
   async function placeOrder() {
+    if (activeGroupId === null) return
     setError(null)
     setBusy(true)
     const items = cart.lines.map((l) => ({ product_id: l.productId, quantity: l.quantity }))
-    const { error: e } = await supabase.rpc('place_order', { p_items: items })
+    const { error: e } = await supabase.rpc('place_order', { p_group_id: activeGroupId, p_items: items })
     if (e) {
       setError(friendlyError(e))
       setBusy(false)
-      void load() // stock may have changed
+      void loadCatalogue(activeGroupId)
       return
     }
     cart.clear()
@@ -94,6 +133,11 @@ export default function CartPage() {
     <Layout>
       <ShopNav />
       <h1 className="mb-4 text-2xl font-bold">Your cart</h1>
+      {activeGroup && cart.lines.length > 0 && (
+        <p className="mb-3 text-sm text-stone-700">
+          Ordering for <span className="font-semibold text-stone-900">{activeGroup.name}</span>
+        </p>
+      )}
       {cart.lines.length === 0 ? (
         <p className="text-stone-600">
           Your cart is empty.{' '}
@@ -177,7 +221,7 @@ export default function CartPage() {
             <ErrorNote message={error} />
             <button
               type="button"
-              disabled={busy || !products || hasMissing}
+              disabled={busy || !products || hasMissing || activeGroupId === null}
               onClick={() => void placeOrder()}
               className="min-h-12 w-full rounded-lg bg-emerald-800 px-4 text-base font-semibold text-white active:bg-emerald-900 disabled:opacity-60"
             >

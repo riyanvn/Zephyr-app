@@ -28,6 +28,24 @@
   - `npm run build` — passed
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
   - Remaining e2e specs (`shop`, `mobile-shop`, `admin-orders`, `admin-manage`) still target v1 UI until Tasks 4-6.
+
+## 2026-12-09 — Task 4: Customer shopping and orders
+
+- **What I did:**
+  - Added `not_in_group` mapping to `src/lib/errors.ts` and updated `OrderStatus` / `STATUS_STYLE` / `STATUS_LABEL` (`fulfilled` instead of `completed`).
+  - Replaced `src/features/shop/products.ts` with `fetchMyGroups()` (`my_groups`) and `fetchGroupCatalogue(groupId)` (`group_catalogue`). (Kept deprecated `Product` type temporarily until Task 6 updates admin product screens.)
+  - Updated `CartContext` / `useCart` to store `{ userId, groupId, lines }` under `cart-v2`, remember the last group per user under `last-group-v2`, and clear `lines` on group switch.
+  - Updated `ProductsPage` with the `Delivery group` switcher when `groups.length > 1`, inline confirmation `"Switch group? Your cart will be emptied."` when switching with items in the cart, and no switcher when in one group.
+  - Updated `CartPage` to display the ordering group and call `place_order(p_group_id, p_items)`.
+  - Updated `MyOrdersPage` to display `group_name`, `Fulfilled` status, and `"Cancel this order? If you've already paid, we'll arrange your refund."` on pending orders.
+  - Updated `tests/unit/errors.test.ts`, `tests/unit/grouping.test.ts`, `tests/e2e/shop.spec.ts`, and `tests/e2e/mobile-shop.spec.ts` (including axe-core and 390x844 overflow checks).
+- **Tests run:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npm run test:db` — 8 files, 252 passed
+  - `npm run test:emulator` — 1 file, 36 passed
+  - `npx playwright test tests/e2e/auth.spec.ts tests/e2e/shop.spec.ts tests/e2e/mobile-shop.spec.ts` — 18 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
   - `npm run test:e2e` — not run yet (expected red until Tasks 3-6 update UI/admin screens).
 
 ## 2026-12-09 — Task 2: Groups, master products, listings, orders (database)
@@ -60,3 +78,21 @@
   - `npm run build` — passed
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
   - Remaining e2e specs (`shop`, `mobile-shop`, `admin-orders`, `admin-manage`) still target v1 UI until Tasks 4-6.
+
+## 2026-12-09 — Task 4: Customer shopping and orders
+
+- **What I did:**
+  - Added `not_in_group` mapping to `src/lib/errors.ts` and updated `OrderStatus` / `STATUS_STYLE` / `STATUS_LABEL` (`fulfilled` instead of `completed`).
+  - Replaced `src/features/shop/products.ts` with `fetchMyGroups()` (`my_groups`) and `fetchGroupCatalogue(groupId)` (`group_catalogue`). (Kept deprecated `Product` type temporarily until Task 6 updates admin product screens.)
+  - Updated `CartContext` / `useCart` to store `{ userId, groupId, lines }` under `cart-v2`, remember the last group per user under `last-group-v2`, and clear `lines` on group switch.
+  - Updated `ProductsPage` with the `Delivery group` switcher when `groups.length > 1`, inline confirmation `"Switch group? Your cart will be emptied."` when switching with items in the cart, and no switcher when in one group.
+  - Updated `CartPage` to display the ordering group and call `place_order(p_group_id, p_items)`.
+  - Updated `MyOrdersPage` to display `group_name`, `Fulfilled` status, and `"Cancel this order? If you've already paid, we'll arrange your refund."` on pending orders.
+  - Updated `tests/unit/errors.test.ts`, `tests/unit/grouping.test.ts`, `tests/e2e/shop.spec.ts`, and `tests/e2e/mobile-shop.spec.ts` (including axe-core and 390x844 overflow checks).
+- **Tests run:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npm run test:db` — 8 files, 252 passed
+  - `npm run test:emulator` — 1 file, 36 passed
+  - `npx playwright test tests/e2e/auth.spec.ts tests/e2e/shop.spec.ts tests/e2e/mobile-shop.spec.ts` — 18 passed (0 failed)
+  - `npm run build` — passed
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
