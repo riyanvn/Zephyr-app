@@ -21,6 +21,6 @@ const ist = new Intl.DateTimeFormat('en-IN', {
 export function formatIST(iso: string): string {
   return ist
     .format(new Date(iso))
-    .replace(/[  ]/g, ' ')
+    .replace(/[\u202f\u00a0]/g, ' ')
     .replace(/\b(am|pm)\b/gi, (m) => m.toLowerCase())
 }
