@@ -26,8 +26,14 @@ function ProductRow({ product: p, onChanged, onEdit }: { product: Product; onCha
     setBusy(false)
   }
 
+  // Follow the server's stock after a reload, unless the admin has typed something different.
+  const [seen, setSeen] = useState(p.stock)
+  if (p.stock !== seen) {
+    setSeen(p.stock)
+    if (parseStock(draft) === seen) setDraft(String(p.stock))
+  }
   const next = parseStock(draft)
-  const dirty = draft.trim() !== String(p.stock)
+  const dirty = next !== p.stock
   return (
     <li
       data-testid="admin-product"
@@ -54,7 +60,13 @@ function ProductRow({ product: p, onChanged, onEdit }: { product: Product; onCha
         </div>
       </div>
 
-      <div className="mt-3 flex items-center gap-2">
+      <form
+        className="mt-3 flex items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (dirty && next !== null && !busy) void change(() => setStock(p.id, next))
+        }}
+      >
         <label className="flex items-center gap-2 text-sm font-medium">
           <span>Stock</span>
           <input
@@ -67,16 +79,15 @@ function ProductRow({ product: p, onChanged, onEdit }: { product: Product; onCha
           />
         </label>
         <button
-          type="button"
+          type="submit"
           aria-label={`Save stock of ${p.name}`}
           disabled={busy || !dirty || next === null}
-          onClick={() => next !== null && void change(() => setStock(p.id, next))}
           className={primaryClass}
         >
           Save
         </button>
-        {dirty && next === null && <span className="text-xs font-medium text-red-800">Whole number</span>}
-      </div>
+        {next === null && <span className="text-xs font-medium text-red-800">Whole number</span>}
+      </form>
 
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
         <label className="flex min-h-11 items-center gap-2 text-sm font-medium">

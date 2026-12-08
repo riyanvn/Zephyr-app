@@ -24,6 +24,11 @@ export default function ProductForm({
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Editing any field clears the last error.
+  const edit = <T,>(set: (v: T) => void) => (v: T) => {
+    setError(null)
+    set(v)
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -55,26 +60,26 @@ export default function ProductForm({
     <form onSubmit={submit} className="space-y-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-emerald-700">
       <h2 className="font-bold">{product ? 'Edit product' : 'New product'}</h2>
       <FieldBox label="Name">
-        <input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+        <input value={name} onChange={(e) => edit(setName)(e.target.value)} className={inputClass} />
       </FieldBox>
       <div className="grid grid-cols-2 gap-3">
         <FieldBox label="Price" hint="In rupees, like 45.50">
           <input
             inputMode="decimal"
             value={price}
-            onChange={(e) => setPrice(e.target.value)}
+            onChange={(e) => edit(setPrice)(e.target.value)}
             className={inputClass}
           />
         </FieldBox>
         <FieldBox label="Stock">
-          <input inputMode="numeric" value={stock} onChange={(e) => setStock(e.target.value)} className={inputClass} />
+          <input inputMode="numeric" value={stock} onChange={(e) => edit(setStock)(e.target.value)} className={inputClass} />
         </FieldBox>
       </div>
       <FieldBox label="Description">
         <textarea
           rows={2}
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={(e) => edit(setDescription)(e.target.value)}
           className={`${inputClass} py-2`}
         />
       </FieldBox>
@@ -91,7 +96,7 @@ export default function ProductForm({
           <input
             type="file"
             accept="image/*"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            onChange={(e) => edit(setFile)(e.target.files?.[0] ?? null)}
             className="block w-full text-sm file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:bg-stone-200 file:px-4 file:font-semibold"
           />
         </FieldBox>

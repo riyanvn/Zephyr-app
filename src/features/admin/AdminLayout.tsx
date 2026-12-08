@@ -69,6 +69,7 @@ export default function AdminLayout() {
 
   // Load on mount and whenever the date range changes.
   useEffect(() => {
+    if (!ordersView) return
     const id = ++latest.current
     const range = istRangeToUtc(from, to)
     fetchAdminOrders(range.from, range.to).then(
@@ -81,7 +82,7 @@ export default function AdminLayout() {
         if (id === latest.current) setError(friendlyError(e))
       },
     )
-  }, [from, to])
+  }, [from, to, ordersView])
 
   const reload = useCallback(async () => {
     setRefreshing(true)

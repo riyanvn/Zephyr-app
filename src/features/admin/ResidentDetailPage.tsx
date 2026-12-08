@@ -167,7 +167,7 @@ export default function ResidentDetailPage() {
               <FieldBox label="New password">
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  autoComplete="off"
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPasswordDraft(e.target.value)}
                   className={inputClass}

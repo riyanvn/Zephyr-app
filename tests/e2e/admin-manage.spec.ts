@@ -332,3 +332,51 @@ test('residents: no Deactivate or admin removal on the admin\'s own row', async 
   await expect(page.getByRole('button', { name: 'Deactivate' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Remove admin' })).toHaveCount(0)
 })
+
+test('products: stock input follows the server after a reload, and Enter saves', async ({ page }) => {
+  const tag = `S${rand()}`
+  tags.push(tag)
+  const name = `Ghee ${tag}`
+  const other = `Salt ${tag}`
+  const { data } = await admin.from('products').insert([
+    { name, price_paise: 100, stock: 10 },
+    { name: other, price_paise: 100, stock: 3 },
+  ]).select()
+  const id = (data as { id: number; name: string }[]).find((p) => p.name === name)!.id
+
+  await adminPage(page)
+  await page.goto('/admin/products')
+  const row = productRow(page, name)
+  const input = row.getByRole('textbox', { name: `Stock of ${name}` })
+  const save = row.getByRole('button', { name: `Save stock of ${name}` })
+  await expect(input).toHaveValue('10')
+
+  // Stock changes elsewhere (a resident orders), then another row triggers a list reload.
+  await admin.from('products').update({ stock: 8 }).eq('id', id)
+  await productRow(page, other).getByLabel(`Shown, ${other}`, { exact: true }).click()
+  await expect(productRow(page, other)).toContainText('Hidden')
+  await expect(input).toHaveValue('8')
+  await expect(save).toBeDisabled()
+
+  // "007" is the same as the stored 7, so nothing to save; Enter saves a real change.
+  await input.fill('8')
+  await expect(save).toBeDisabled()
+  await input.fill('008')
+  await expect(save).toBeDisabled()
+  await input.fill('12')
+  await input.press('Enter')
+  await expect(save).toBeDisabled()
+  await expect(input).toHaveValue('12')
+  const { data: after } = await admin.from('products').select('*').eq('id', id)
+  expect((after as { stock: number }[])[0].stock).toBe(12)
+})
+
+test('product form: an error clears when a field is edited', async ({ page }) => {
+  await adminPage(page)
+  await page.goto('/admin/products')
+  await page.getByRole('button', { name: 'Add product' }).click()
+  await page.getByRole('button', { name: 'Save product' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByLabel('Name', { exact: true }).fill('x')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
