@@ -228,6 +228,31 @@ README.md                          # setup and operations
 
 ---
 
+### Task 6b: Local Supabase emulator for browser tests
+
+Added at execution time because the workspace cannot run the real Supabase stack (see `2026-12-08-test-environment-addendum.md`).
+
+**Files:**
+- Create: `tests/emulator/server.ts` (entry: `startEmulator({ port, databaseUrl, jwtSecret }): Promise<{ url: string; anonKey: string; serviceKey: string; stop(): Promise<void> }>`), `tests/emulator/auth.ts`, `tests/emulator/rest.ts`, `tests/emulator/functions.ts`, `tests/emulator/storage.ts`, `tests/emulator/jwt.ts`, `tests/emulator/cli.ts` (runs the emulator on port 54321 after `resetDb()`, for Playwright `webServer`)
+- Test: `tests/emulator/emulator.test.ts` (uses the real `@supabase/supabase-js` client against the emulator)
+
+**Interfaces:**
+- Consumes: `tests/db/helpers.ts` (`resetDb`), all migrations, `handleAdminUsers`
+- Produces: HTTP endpoints matching Supabase's paths and response shapes for exactly the calls listed in the addendum. JWTs are HS256 with `jwtSecret`, claims `sub`, `role`, `exp`, `aal`, `session_id`. Every REST and RPC request runs in a transaction as role `anon` or `authenticated` with `request.jwt.claims` set, so RLS and `security definer` functions behave as in production. Passwords are hashed with `extensions.crypt(..., extensions.gen_salt('bf'))`. Login is refused when `banned_until > now()`. `/functions/v1/admin-users` calls `handleAdminUsers` with deps that read the caller's JWT and update the shim's `auth.users`. Storage stores bytes on disk under a temp folder and inserts `storage.objects` rows as the caller (so storage RLS applies); public objects are served at `/storage/v1/object/public/<bucket>/<path>`.
+
+- [ ] **Step 1: Write the failing tests** with supabase-js against the emulator:
+  - `auth.signUp({ email: usernameToEmail('zara'), password: 'pass-123', options: { data: { username: 'zara', full_name: 'Zara K', apartment: '7 c' } } })` returns a session; `from('profiles').select('*')` as Zara returns one row with apartment `7C`; signing up `Zara` again returns an error.
+  - `signInWithPassword` with wrong password returns an error with status 400; correct password returns a session; `signOut` works.
+  - As `meera`: `from('products').select('*').order('name')` excludes the hidden product; `rpc('place_order', { p_items: [...] })` returns an id; `rpc('my_orders')` returns it; `from('order_admin').select('*')` returns `[]`; a raised `insufficient_stock:…` surfaces as `error.message` starting with that prefix.
+  - As admin: `from('products').update({ stock: 9 }).eq('id', id)` persists; `functions.invoke('admin-users', { body: { action: 'set_password', … } })` lets the resident log in with the new password; storage upload to `product-photos` succeeds and `getPublicUrl` serves the bytes; the same upload as `meera` fails.
+  - As anon: `rpc('username_available', { p_username: 'MEERA' })` returns `false`.
+- [ ] **Step 2: Run** `npx vitest run tests/emulator` → FAIL
+- [ ] **Step 3: Implement** with Node's `http` module (or a minimal dependency such as `hono` with `@hono/node-server`), `pg`, `jose`. Support only what the tests and the addendum list; unsupported query syntax returns 501 with a clear message.
+- [ ] **Step 4: Run** → PASS
+- [ ] **Step 5: Commit** `test: local Supabase emulator for browser tests`
+
+---
+
 ### Task 7: Sign up, log in and routing
 
 **Files:**
