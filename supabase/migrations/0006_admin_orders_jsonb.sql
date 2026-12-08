@@ -1,15 +1,12 @@
 -- admin_orders as one jsonb array instead of a set of rows.
 --
 -- The hosted Data API caps every response at max_rows (1000) rows, and that
--- includes set-returning functions called through rpc. A table-returning
--- admin_orders silently lost every order past the newest 1000, so older
--- pending orders vanished from By apartment, By product and resident
--- histories. A function returning a single jsonb value is one row, so the cap
--- never applies.
+-- includes set-returning functions called through rpc. Returning a single
+-- jsonb value avoids the cap.
 --
--- Same name, arguments, element shape and order (newest first) as before:
+-- Element shape (newest first):
 --   [{ id, created_at, status, total_paise, paid, refunded, refund_due,
---      customer_id, full_name, phone,
+--      customer_id, full_name, phone, group_id, group_name,
 --      items: [{ product_id, product_name, unit_price_paise, quantity }] }]
 -- The date range is on created_at: p_from inclusive, p_to exclusive; null
 -- means open. Raises P0001 not_admin for anyone but an active admin.
@@ -39,6 +36,8 @@ begin
                 'customer_id', o.customer_id,
                 'full_name', p.full_name,
                 'phone', p.phone,
+                'group_id', o.group_id,
+                'group_name', g.name,
                 'items', coalesce(
                   (select jsonb_agg(
                             jsonb_build_object(
@@ -54,6 +53,7 @@ begin
               ) order by o.created_at desc, o.id desc)
        from public.orders o
        join public.profiles p on p.id = o.customer_id
+       join public.groups g on g.id = o.group_id
        left join public.order_admin a on a.order_id = o.id
       where (p_from is null or o.created_at >= p_from)
         and (p_to is null or o.created_at < p_to)),

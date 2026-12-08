@@ -12,7 +12,7 @@ import {
   type AuthUserAttrs,
   handleAdminUsers,
 } from '../../supabase/functions/admin-users/handler'
-import { asAdminDb, asUser, checkPassword, resetDb, SEED, SEED_PASSWORD, SEED_PHONES, SEED_PRODUCTS } from './helpers'
+import { asAdminDb, asUser, checkPassword, resetDb, SEED, SEED_GROUPS, SEED_PASSWORD, SEED_PHONES, SEED_PRODUCTS } from './helpers'
 
 const MEERA_EMAIL = '9000000002@residents.invalid'
 const ARJUN_EMAIL = '9000000003@residents.invalid'
@@ -128,8 +128,9 @@ async function authUser(id: string) {
 
 const placeOrder = (userId: string) =>
   asUser(userId, (db) =>
-    db.query('select public.place_order($1::jsonb)', [
-      JSON.stringify([{ product_id: SEED_PRODUCTS.pickle, quantity: 1 }]),
+    db.query('select public.place_order($1, $2::jsonb)', [
+      SEED_GROUPS.south,
+      JSON.stringify([{ product_id: SEED_PRODUCTS.mango, quantity: 1 }]),
     ]),
   )
 

@@ -1,26 +1,23 @@
--- Admin functions for orders and profiles.
+-- Admin functions for orders, profiles, customers and group memberships.
 --
 -- Every function here is security definer and starts by checking
 -- public.is_admin() (an active profile with role admin); anyone else gets
--- not_admin. They hold the admin side of the stock rules (design spec 7.4):
+-- not_admin. They hold the admin side of the stock rules:
 --   * moving an order into cancelled returns its stock exactly once;
 --   * moving it out of cancelled takes the stock again, or is refused whole
---     if any product is short;
---   * pending <-> completed, and setting the current status again, touch
+--     if any product is short (reopen checks stock only, not membership or
+--     listing/active flags);
+--   * pending <-> fulfilled, and setting the current status again, touch
 --     nothing.
 -- Locks are always taken in the same order as place_order and
 -- cancel_my_order: the order row, then its order_admin row, then products in
--- ascending id. Two of these calls on the same order run one after the other,
--- and none of them can deadlock with a resident's call.
---
--- refunded only means something on a paid, cancelled order. It is reset to
--- false whenever paid is cleared or the order leaves cancelled, so "refund
--- due" (cancelled and paid and not refunded) is always accurate.
+-- ascending id.
 --
 -- Errors for the app are raised with errcode P0001 and one of these messages:
 --   not_admin
 --   order_not_found
 --   profile_not_found
+--   group_not_found
 --   invalid_status
 --   invalid_flag
 --   invalid_role
@@ -41,7 +38,7 @@ begin
   if not public.is_admin() then
     raise exception using errcode = 'P0001', message = 'not_admin';
   end if;
-  if p_status is null or p_status not in ('pending', 'completed', 'cancelled') then
+  if p_status is null or p_status not in ('pending', 'fulfilled', 'cancelled') then
     raise exception using errcode = 'P0001', message = 'invalid_status';
   end if;
 
@@ -56,7 +53,7 @@ begin
     return;
   end if;
 
-  -- pending <-> completed: stock is untouched.
+  -- pending <-> fulfilled: stock is untouched.
   if v_status <> 'cancelled' and p_status <> 'cancelled' then
     update public.orders set status = p_status where id = p_order_id;
     return;
@@ -222,15 +219,11 @@ begin
     raise exception using errcode = 'P0001', message = 'invalid_role';
   end if;
 
-  -- Lock every active admin in id order, then the target. Two admins demoting
-  -- each other at the same moment run one after the other, and the second
-  -- one counts the admins the first one left.
   perform 1 from public.profiles p
    where p.role = 'admin' and p.active
    order by p.id
      for update;
 
-  -- The caller may have been demoted while we waited for those locks.
   if not public.is_admin() then
     raise exception using errcode = 'P0001', message = 'not_admin';
   end if;
@@ -256,9 +249,111 @@ begin
 end
 $$;
 
--- admin_orders ----------------------------------------------------------------
--- Every order, newest first, with the resident and payment details. The date
--- range is on created_at: p_from inclusive, p_to exclusive; null means open.
+-- admin_customers -------------------------------------------------------------
+-- Every customer newest first, with their groups and whether they trigger the
+-- new sign-up alert (needs_group).
+create function public.admin_customers() returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception using errcode = 'P0001', message = 'not_admin';
+  end if;
+
+  return coalesce(
+    (select jsonb_agg(
+              jsonb_build_object(
+                'id', p.id,
+                'full_name', p.full_name,
+                'phone', p.phone,
+                'address', p.address,
+                'role', p.role,
+                'active', p.active,
+                'created_at', p.created_at,
+                'groups', coalesce(
+                  (select jsonb_agg(
+                            jsonb_build_object('id', g.id, 'name', g.name)
+                            order by g.name, g.id)
+                     from public.group_members gm
+                     join public.groups g on g.id = gm.group_id
+                    where gm.user_id = p.id),
+                  '[]'::jsonb
+                ),
+                'needs_group', (
+                  p.role = 'resident'
+                  and p.active
+                  and not p.signup_dismissed
+                  and not exists (
+                    select 1 from public.group_members gm where gm.user_id = p.id
+                  )
+                )
+              ) order by p.created_at desc, p.id desc)
+       from public.profiles p),
+    '[]'::jsonb
+  );
+end
+$$;
+
+-- admin_dismiss_signup --------------------------------------------------------
+create function public.admin_dismiss_signup(p_user_id uuid) returns void
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception using errcode = 'P0001', message = 'not_admin';
+  end if;
+
+  update public.profiles set signup_dismissed = true where id = p_user_id;
+  if not found then
+    raise exception using errcode = 'P0001', message = 'profile_not_found';
+  end if;
+end
+$$;
+
+-- admin_add_member ------------------------------------------------------------
+-- Idempotent. Clears signup_dismissed so later removal from the last group
+-- raises the new-customer alert again.
+create function public.admin_add_member(p_group_id bigint, p_user_id uuid) returns void
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception using errcode = 'P0001', message = 'not_admin';
+  end if;
+  if not exists (select 1 from public.groups g where g.id = p_group_id) then
+    raise exception using errcode = 'P0001', message = 'group_not_found';
+  end if;
+  if not exists (select 1 from public.profiles p where p.id = p_user_id) then
+    raise exception using errcode = 'P0001', message = 'profile_not_found';
+  end if;
+
+  insert into public.group_members (group_id, user_id)
+  values (p_group_id, p_user_id)
+  on conflict (group_id, user_id) do nothing;
+
+  update public.profiles set signup_dismissed = false where id = p_user_id and signup_dismissed;
+end
+$$;
+
+-- admin_remove_member ---------------------------------------------------------
+create function public.admin_remove_member(p_group_id bigint, p_user_id uuid) returns void
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception using errcode = 'P0001', message = 'not_admin';
+  end if;
+
+  delete from public.group_members
+   where group_id = p_group_id and user_id = p_user_id;
+end
+$$;
+
+-- admin_orders (replaced with jsonb in 0006_admin_orders_jsonb.sql) -----------
 create function public.admin_orders(p_from timestamptz default null, p_to timestamptz default null)
 returns table (
   id bigint,
@@ -271,6 +366,8 @@ returns table (
   customer_id uuid,
   full_name text,
   phone text,
+  group_id bigint,
+  group_name text,
   items jsonb
 )
 language plpgsql stable security definer
@@ -293,6 +390,8 @@ begin
     o.customer_id,
     p.full_name,
     p.phone,
+    o.group_id,
+    g.name,
     coalesce(
       (select jsonb_agg(
                 jsonb_build_object(
@@ -307,6 +406,7 @@ begin
     )
   from public.orders o
   join public.profiles p on p.id = o.customer_id
+  join public.groups g on g.id = o.group_id
   left join public.order_admin a on a.order_id = o.id
   where (p_from is null or o.created_at >= p_from)
     and (p_to is null or o.created_at < p_to)
@@ -320,10 +420,18 @@ revoke execute on function public.admin_set_paid(bigint, boolean) from public, a
 revoke execute on function public.admin_set_refunded(bigint, boolean) from public, anon;
 revoke execute on function public.admin_update_profile(uuid, text, text) from public, anon;
 revoke execute on function public.admin_set_role(uuid, text) from public, anon;
+revoke execute on function public.admin_customers() from public, anon;
+revoke execute on function public.admin_dismiss_signup(uuid) from public, anon;
+revoke execute on function public.admin_add_member(bigint, uuid) from public, anon;
+revoke execute on function public.admin_remove_member(bigint, uuid) from public, anon;
 revoke execute on function public.admin_orders(timestamptz, timestamptz) from public, anon;
 grant execute on function public.admin_set_status(bigint, text) to authenticated;
 grant execute on function public.admin_set_paid(bigint, boolean) to authenticated;
 grant execute on function public.admin_set_refunded(bigint, boolean) to authenticated;
 grant execute on function public.admin_update_profile(uuid, text, text) to authenticated;
 grant execute on function public.admin_set_role(uuid, text) to authenticated;
+grant execute on function public.admin_customers() to authenticated;
+grant execute on function public.admin_dismiss_signup(uuid) to authenticated;
+grant execute on function public.admin_add_member(bigint, uuid) to authenticated;
+grant execute on function public.admin_remove_member(bigint, uuid) to authenticated;
 grant execute on function public.admin_orders(timestamptz, timestamptz) to authenticated;

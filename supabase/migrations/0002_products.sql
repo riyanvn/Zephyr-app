@@ -1,22 +1,25 @@
--- Products and product photos.
+-- Master products, delivery groups, group memberships, per-group listings, and
+-- product photos.
 --
--- Every signed-in user sees shown products; the admin also sees hidden ones.
--- Only the admin (public.is_admin()) adds, edits, hides or deletes products.
+-- Customers have NO direct table access to products, groups, group_members or
+-- group_products; they reach their groups and catalogues only through the
+-- security definer jsonb RPCs in 0003_orders.sql. Only admins (public.is_admin())
+-- access these tables directly.
+--
 -- Photos live in the public storage bucket product-photos; products.photo_path
--- is the object's path inside that bucket. Anyone may view photos by URL; only the
--- admin may list, upload, replace or delete them.
+-- is the object's path inside that bucket. Anyone may view photos by URL; only
+-- the admin may list, upload, replace or delete them.
 
 create table public.products (
   id bigint generated always as identity primary key,
   name text not null
     check (btrim(name) <> ''),
-  price_paise int not null
-    check (price_paise >= 0),
   description text,
   photo_path text,
+  -- Shared physical stock across all delivery groups.
   stock int not null
     check (stock >= 0),
-  shown boolean not null default true,
+  active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -35,31 +38,67 @@ create trigger products_set_updated_at
   before update on public.products
   for each row execute function public.set_updated_at();
 
--- Grants ----------------------------------------------------------------------
+create table public.groups (
+  id bigint generated always as identity primary key,
+  name text not null
+    check (btrim(name) <> ''),
+  created_at timestamptz not null default now()
+);
+
+create unique index groups_name_unique_idx on public.groups (lower(btrim(name)));
+
+create table public.group_members (
+  group_id bigint not null references public.groups (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  added_at timestamptz not null default now(),
+  primary key (group_id, user_id)
+);
+
+create index group_members_user_id_idx on public.group_members (user_id);
+
+create table public.group_products (
+  group_id bigint not null references public.groups (id) on delete cascade,
+  product_id bigint not null references public.products (id) on delete restrict,
+  price_paise int not null
+    check (price_paise >= 0),
+  available boolean not null default true,
+  primary key (group_id, product_id)
+);
+
+create index group_products_product_id_idx on public.group_products (product_id);
+
+-- Grants & RLS ----------------------------------------------------------------
 alter table public.products enable row level security;
+alter table public.groups enable row level security;
+alter table public.group_members enable row level security;
+alter table public.group_products enable row level security;
 
--- Default privileges grant everything to anon and authenticated; take it back.
--- anon gets nothing. authenticated keeps the writes the admin needs (the admin
--- is an authenticated user too); the policies below limit them to the admin.
-revoke all on public.products from anon, authenticated;
-grant select, insert, update, delete on public.products to authenticated;
+revoke all on public.products, public.groups, public.group_members, public.group_products from anon, authenticated;
+revoke all on sequence public.products_id_seq, public.groups_id_seq from anon, authenticated;
 
-create policy products_select_shown_or_admin on public.products
-  for select to authenticated
-  using (shown or (select public.is_admin()));
+grant select, insert, update, delete on public.products, public.groups, public.group_products to authenticated;
+-- Memberships are changed through admin_add_member / admin_remove_member so
+-- signup_dismissed stays consistent.
+grant select on public.group_members to authenticated;
 
-create policy products_insert_admin on public.products
-  for insert to authenticated
-  with check ((select public.is_admin()));
-
-create policy products_update_admin on public.products
-  for update to authenticated
+create policy products_admin_all on public.products
+  for all to authenticated
   using ((select public.is_admin()))
   with check ((select public.is_admin()));
 
-create policy products_delete_admin on public.products
-  for delete to authenticated
+create policy groups_admin_all on public.groups
+  for all to authenticated
+  using ((select public.is_admin()))
+  with check ((select public.is_admin()));
+
+create policy group_members_admin_select on public.group_members
+  for select to authenticated
   using ((select public.is_admin()));
+
+create policy group_products_admin_all on public.group_products
+  for all to authenticated
+  using ((select public.is_admin()))
+  with check ((select public.is_admin()));
 
 revoke execute on function public.set_updated_at() from public, anon, authenticated;
 

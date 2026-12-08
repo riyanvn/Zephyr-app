@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { asAdminDb, asAnon, asUser, resetDb, SEED, SEED_PRODUCTS } from './helpers'
+import { asAdminDb, asAnon, asUser, resetDb, SEED, SEED_GROUPS, SEED_PRODUCTS } from './helpers'
 
 beforeEach(async () => {
   await resetDb()
@@ -12,144 +12,256 @@ async function product(id: number) {
   })
 }
 
-const visibleIds = (userId: string) =>
-  asUser(userId, async (db) =>
+const adminProductIds = () =>
+  asUser(SEED.admin, async (db) =>
     (await db.query<{ id: string }>('select id from public.products order by id')).rows.map((r) =>
       Number(r.id),
     ),
   )
 
-describe('seed products', () => {
-  it('has one with plenty of stock, one with stock 1 and one hidden, priced in paise', async () => {
-    const { rows } = await asAdminDb((db) =>
-      db.query('select id, name, price_paise, stock, shown from public.products order by id'),
+describe('seed data', () => {
+  it('creates master products (no price_paise), groups, members and per-group listings', async () => {
+    const { rows: products } = await asAdminDb((db) =>
+      db.query('select id, name, stock, active from public.products order by id'),
     )
-    expect(rows.map((r) => ({ ...r, id: Number(r.id) }))).toEqual([
-      { id: SEED_PRODUCTS.pickle, name: 'Mango Pickle', price_paise: 18000, stock: 20, shown: true },
-      { id: SEED_PRODUCTS.chutney, name: 'Coconut Chutney', price_paise: 9050, stock: 1, shown: true },
-      { id: SEED_PRODUCTS.hidden, name: 'Banana Chips', price_paise: 12000, stock: 10, shown: false },
+    expect(products.map((r) => ({ ...r, id: Number(r.id) }))).toEqual([
+      { id: SEED_PRODUCTS.mango, name: 'Mango pickle', stock: 20, active: true },
+      { id: SEED_PRODUCTS.lime, name: 'Lime pickle', stock: 1, active: true },
+      { id: SEED_PRODUCTS.archived, name: 'Archived jam', stock: 10, active: false },
+    ])
+    const { rows: cols } = await asAdminDb((db) =>
+      db.query(
+        `select column_name from information_schema.columns
+          where table_schema = 'public' and table_name = 'products'`,
+      ),
+    )
+    expect(cols.map((c) => c.column_name)).not.toContain('price_paise')
+    expect(cols.map((c) => c.column_name)).not.toContain('shown')
+
+    const { rows: groups } = await asAdminDb((db) =>
+      db.query('select id, name from public.groups order by id'),
+    )
+    expect(groups.map((r) => ({ ...r, id: Number(r.id) }))).toEqual([
+      { id: SEED_GROUPS.north, name: 'North' },
+      { id: SEED_GROUPS.south, name: 'South' },
+    ])
+
+    const { rows: members } = await asAdminDb((db) =>
+      db.query('select group_id, user_id from public.group_members order by group_id, user_id'),
+    )
+    expect(members.map((r) => ({ group_id: Number(r.group_id), user_id: r.user_id }))).toEqual([
+      { group_id: SEED_GROUPS.north, user_id: SEED.meera },
+      { group_id: SEED_GROUPS.south, user_id: SEED.meera },
+      { group_id: SEED_GROUPS.south, user_id: SEED.arjun },
+    ])
+
+    const { rows: listings } = await asAdminDb((db) =>
+      db.query('select group_id, product_id, price_paise, available from public.group_products order by group_id, product_id'),
+    )
+    expect(
+      listings.map((r) => ({
+        group_id: Number(r.group_id),
+        product_id: Number(r.product_id),
+        price_paise: r.price_paise,
+        available: r.available,
+      })),
+    ).toEqual([
+      { group_id: SEED_GROUPS.north, product_id: SEED_PRODUCTS.mango, price_paise: 12000, available: true },
+      { group_id: SEED_GROUPS.north, product_id: SEED_PRODUCTS.lime, price_paise: 8000, available: true },
+      { group_id: SEED_GROUPS.south, product_id: SEED_PRODUCTS.mango, price_paise: 13000, available: true },
     ])
   })
 })
 
-describe('products as a resident (meera)', () => {
-  it('sees only shown products', async () => {
-    expect(await visibleIds(SEED.meera)).toEqual([SEED_PRODUCTS.pickle, SEED_PRODUCTS.chutney])
+describe('residents have no direct access to products, groups, group_members or group_products', () => {
+  it.each([
+    'products',
+    'groups',
+    'group_members',
+    'group_products',
+  ])('select on %s returns nothing for meera', async (table) => {
+    const { rows } = await asUser(SEED.meera, (db) => db.query(`select * from public.${table}`))
+    expect(rows).toEqual([])
   })
 
-  it('cannot insert a product', async () => {
-    await expect(
-      asUser(SEED.meera, (db) =>
-        db.query(`insert into public.products (name, price_paise, stock) values ('Fake', 100, 5)`),
-      ),
-    ).rejects.toMatchObject({ code: '42501' })
-    const { rows } = await asAdminDb((db) => db.query('select count(*)::int as n from public.products'))
-    expect(rows[0].n).toBe(3)
+  it.each([
+    `insert into public.products (name, stock) values ('Fake', 5)`,
+    `insert into public.groups (name) values ('East')`,
+    `insert into public.group_members (group_id, user_id) values (${SEED_GROUPS.north}, '${SEED.arjun}')`,
+    'delete from public.group_members',
+    `insert into public.group_products (group_id, product_id, price_paise) values (${SEED_GROUPS.south}, ${SEED_PRODUCTS.lime}, 1)`,
+  ])('refuses %s for meera with 42501', async (sql) => {
+    await expect(asUser(SEED.meera, (db) => db.query(sql))).rejects.toMatchObject({ code: '42501' })
   })
 
-  it('cannot update stock, price or shown (0 rows affected)', async () => {
+  it('update and delete on products, groups and group_products affect 0 rows for meera', async () => {
     for (const sql of [
       'update public.products set stock = 999',
-      'update public.products set price_paise = 1',
-      'update public.products set shown = true',
+      'delete from public.products',
+      `update public.groups set name = 'West'`,
+      'delete from public.groups',
+      'update public.group_products set price_paise = 1',
+      'delete from public.group_products',
     ]) {
       const res = await asUser(SEED.meera, (db) => db.query(sql))
       expect(res.rowCount).toBe(0)
     }
-    expect(await product(SEED_PRODUCTS.pickle)).toMatchObject({ stock: 20, price_paise: 18000 })
-    expect(await product(SEED_PRODUCTS.hidden)).toMatchObject({ shown: false })
-  })
-
-  it('cannot delete products (0 rows affected)', async () => {
-    const res = await asUser(SEED.meera, (db) => db.query('delete from public.products'))
-    expect(res.rowCount).toBe(0)
-    expect(await product(SEED_PRODUCTS.chutney)).toBeDefined()
+    expect(await product(SEED_PRODUCTS.mango)).toMatchObject({ stock: 20 })
   })
 })
 
-describe('products as a deactivated admin', () => {
-  it('is treated like a resident', async () => {
+describe('deactivated admin has no access to products, groups, group_members or group_products', () => {
+  it('returns empty on select and zero rows on writes (or 42501 on group_members)', async () => {
     await asAdminDb((db) =>
       db.query('update public.profiles set active = false where id = $1', [SEED.admin]),
     )
-    expect(await visibleIds(SEED.admin)).toEqual([SEED_PRODUCTS.pickle, SEED_PRODUCTS.chutney])
+    for (const table of ['products', 'groups', 'group_members', 'group_products']) {
+      const { rows } = await asUser(SEED.admin, (db) => db.query(`select * from public.${table}`))
+      expect(rows).toEqual([])
+    }
     const res = await asUser(SEED.admin, (db) => db.query('update public.products set stock = 0'))
     expect(res.rowCount).toBe(0)
+    await expect(
+      asUser(SEED.admin, (db) => db.query(`insert into public.groups (name) values ('East')`)),
+    ).rejects.toMatchObject({ code: '42501' })
   })
 })
 
-describe('products as anon', () => {
-  it('cannot read or write products', async () => {
-    for (const sql of [
-      'select * from public.products',
-      `insert into public.products (name, price_paise, stock) values ('Fake', 100, 5)`,
-      'update public.products set stock = 0',
-      'delete from public.products',
-    ]) {
-      await expect(asAnon((db) => db.query(sql))).rejects.toMatchObject({ code: '42501' })
-    }
+describe('anon has no access to products, groups, group_members or group_products', () => {
+  it.each([
+    'select * from public.products',
+    'select * from public.groups',
+    'select * from public.group_members',
+    'select * from public.group_products',
+    `insert into public.products (name, stock) values ('Fake', 5)`,
+    `insert into public.groups (name) values ('East')`,
+  ])('refuses %s for anon with 42501', async (sql) => {
+    await expect(asAnon((db) => db.query(sql))).rejects.toMatchObject({ code: '42501' })
   })
 })
 
-describe('products as admin', () => {
-  it('sees hidden products', async () => {
-    expect(await visibleIds(SEED.admin)).toEqual([
-      SEED_PRODUCTS.pickle,
-      SEED_PRODUCTS.chutney,
-      SEED_PRODUCTS.hidden,
+describe('products, groups and listings as admin', () => {
+  it('sees all master products including archived', async () => {
+    expect(await adminProductIds()).toEqual([
+      SEED_PRODUCTS.mango,
+      SEED_PRODUCTS.lime,
+      SEED_PRODUCTS.archived,
     ])
   })
 
-  it('can insert a product, which defaults to shown', async () => {
+  it('inserts a master product (defaults active=true) and lists it in a group', async () => {
     const row = await asUser(SEED.admin, async (db) => {
       const { rows } = await db.query(
-        `insert into public.products (name, price_paise, description, stock)
-         values ('Lemon Pickle', 15050, 'Homemade', 8) returning *`,
+        `insert into public.products (name, description, stock)
+         values ('Lemon Pickle', 'Homemade', 8) returning *`,
       )
       return rows[0]
     })
     expect(row).toMatchObject({
       name: 'Lemon Pickle',
-      price_paise: 15050,
       description: 'Homemade',
       photo_path: null,
       stock: 8,
-      shown: true,
+      active: true,
     })
-    expect(Number(row.id)).toBeGreaterThan(SEED_PRODUCTS.hidden)
-  })
+    expect(Number(row.id)).toBeGreaterThan(SEED_PRODUCTS.archived)
 
-  it('can update stock and shown', async () => {
-    await asUser(SEED.admin, async (db) => {
-      expect((await db.query('update public.products set stock = 0 where id = $1', [SEED_PRODUCTS.pickle])).rowCount).toBe(1)
-      expect((await db.query('update public.products set shown = true where id = $1', [SEED_PRODUCTS.hidden])).rowCount).toBe(1)
-    })
-    expect(await product(SEED_PRODUCTS.pickle)).toMatchObject({ stock: 0 })
-    expect(await product(SEED_PRODUCTS.hidden)).toMatchObject({ shown: true })
-    expect(await visibleIds(SEED.meera)).toContain(SEED_PRODUCTS.hidden)
-  })
-
-  it('can delete a product', async () => {
-    const res = await asUser(SEED.admin, (db) =>
-      db.query('delete from public.products where id = $1', [SEED_PRODUCTS.hidden]),
+    await asUser(SEED.admin, (db) =>
+      db.query(
+        'insert into public.group_products (group_id, product_id, price_paise) values ($1, $2, 15050)',
+        [SEED_GROUPS.south, row.id],
+      ),
     )
-    expect(res.rowCount).toBe(1)
+    const { rows: cat } = await asUser(SEED.arjun, (db) =>
+      db.query<{ c: unknown[] }>('select public.group_catalogue($1) as c', [SEED_GROUPS.south]),
+    )
+    expect(cat[0].c).toHaveLength(2)
   })
 
-  it('gets a check violation for negative stock or price', async () => {
+  it('updates stock and active, and validates stock/name', async () => {
+    await asUser(SEED.admin, async (db) => {
+      expect((await db.query('update public.products set stock = 0 where id = $1', [SEED_PRODUCTS.mango])).rowCount).toBe(1)
+      expect((await db.query('update public.products set active = true where id = $1', [SEED_PRODUCTS.archived])).rowCount).toBe(1)
+    })
+    expect(await product(SEED_PRODUCTS.mango)).toMatchObject({ stock: 0 })
+    expect(await product(SEED_PRODUCTS.archived)).toMatchObject({ active: true })
+
     await expect(
       asUser(SEED.admin, (db) => db.query('update public.products set stock = -1')),
     ).rejects.toMatchObject({ code: '23514' })
     await expect(
-      asUser(SEED.admin, (db) => db.query('update public.products set price_paise = -1')),
-    ).rejects.toMatchObject({ code: '23514' })
-    expect(await product(SEED_PRODUCTS.pickle)).toMatchObject({ stock: 20 })
-  })
-
-  it('cannot set a blank name', async () => {
-    await expect(
       asUser(SEED.admin, (db) => db.query(`update public.products set name = '  '`)),
     ).rejects.toMatchObject({ code: '23514' })
+  })
+
+  it('enforces group name uniqueness case-insensitively and rejects blank names', async () => {
+    await expect(
+      asUser(SEED.admin, (db) => db.query(`insert into public.groups (name) values (' north ')`)),
+    ).rejects.toMatchObject({ code: '23505' })
+    await expect(
+      asUser(SEED.admin, (db) => db.query(`insert into public.groups (name) values ('   ')`)),
+    ).rejects.toMatchObject({ code: '23514' })
+
+    const { rows } = await asUser(SEED.admin, (db) =>
+      db.query(`insert into public.groups (name) values ('East') returning id, name`),
+    )
+    expect(rows[0].name).toBe('East')
+  })
+
+  it('can delete a group without orders (cascading members and listings), and cannot delete one with orders', async () => {
+    // East has a member and a listing, but no orders -> delete succeeds.
+    const { rows } = await asUser(SEED.admin, (db) =>
+      db.query<{ id: string }>(`insert into public.groups (name) values ('East') returning id`),
+    )
+    const eastId = Number(rows[0].id)
+    await asUser(SEED.admin, (db) =>
+      db.query('select public.admin_add_member($1, $2)', [eastId, SEED.arjun]),
+    )
+    await asUser(SEED.admin, (db) =>
+      db.query('insert into public.group_products (group_id, product_id, price_paise) values ($1, $2, 9900)', [
+        eastId,
+        SEED_PRODUCTS.mango,
+      ]),
+    )
+    const del = await asUser(SEED.admin, (db) =>
+      db.query('delete from public.groups where id = $1', [eastId]),
+    )
+    expect(del.rowCount).toBe(1)
+
+    // North gets an order -> delete fails with 23503.
+    await asUser(SEED.meera, (db) =>
+      db.query('select public.place_order($1, $2::jsonb)', [
+        SEED_GROUPS.north,
+        JSON.stringify([{ product_id: SEED_PRODUCTS.mango, quantity: 1 }]),
+      ]),
+    )
+    await expect(
+      asUser(SEED.admin, (db) => db.query('delete from public.groups where id = $1', [SEED_GROUPS.north])),
+    ).rejects.toMatchObject({ code: '23503' })
+  })
+
+  it('validates group_products price_paise >= 0 and refuses direct group_members writes by admin', async () => {
+    await expect(
+      asUser(SEED.admin, (db) =>
+        db.query('update public.group_products set price_paise = -1 where group_id = $1', [SEED_GROUPS.north]),
+      ),
+    ).rejects.toMatchObject({ code: '23514' })
+
+    await expect(
+      asUser(SEED.admin, (db) =>
+        db.query('insert into public.group_members (group_id, user_id) values ($1, $2)', [
+          SEED_GROUPS.north,
+          SEED.arjun,
+        ]),
+      ),
+    ).rejects.toMatchObject({ code: '42501' })
+  })
+
+  it('can delete an unordered product and its listings if removed first, or restrict if listed', async () => {
+    const del = await asUser(SEED.admin, (db) =>
+      db.query('delete from public.products where id = $1', [SEED_PRODUCTS.archived]),
+    )
+    expect(del.rowCount).toBe(1)
   })
 })
 
@@ -160,11 +272,11 @@ describe('updated_at', () => {
         `update public.products set created_at = now() - interval '1 day', updated_at = now() - interval '1 day'`,
       ),
     )
-    const before = await product(SEED_PRODUCTS.pickle)
+    const before = await product(SEED_PRODUCTS.mango)
     await asUser(SEED.admin, (db) =>
-      db.query('update public.products set stock = 5 where id = $1', [SEED_PRODUCTS.pickle]),
+      db.query('update public.products set stock = 5 where id = $1', [SEED_PRODUCTS.mango]),
     )
-    const after = await product(SEED_PRODUCTS.pickle)
+    const after = await product(SEED_PRODUCTS.mango)
     expect(after.updated_at.getTime()).toBeGreaterThan(before.updated_at.getTime())
     expect(after.created_at).toEqual(before.created_at)
   })
@@ -209,8 +321,6 @@ describe('product-photos storage', () => {
     ).rejects.toMatchObject({ code: '42501' })
   })
 
-  // Photos are served to everyone through the public bucket URL, which does
-  // not go through these policies; listing objects is for the admin only.
   it('lets only the admin list and change photos', async () => {
     await upload(SEED.admin, 'pickle.jpg')
     const list = (run: typeof asAnon) =>

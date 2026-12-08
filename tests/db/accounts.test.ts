@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { asAdminDb, asAnon, asUser, resetDb, SEED, SEED_PHONES, SEED_PRODUCTS } from './helpers'
+import { asAdminDb, asAnon, asUser, resetDb, SEED, SEED_GROUPS, SEED_PHONES, SEED_PRODUCTS } from './helpers'
 import { closeSessions, race, session, waitUntilBlocked } from './race'
 
 const p0001 = (message: string) => ({ code: 'P0001', message })
@@ -131,8 +131,9 @@ describe('admin_set_active', () => {
     await setActive(SEED.arjun, false)
     await expect(
       asUser(SEED.arjun, (db) =>
-        db.query('select public.place_order($1::jsonb)', [
-          JSON.stringify([{ product_id: SEED_PRODUCTS.pickle, quantity: 1 }]),
+        db.query('select public.place_order($1, $2::jsonb)', [
+          SEED_GROUPS.south,
+          JSON.stringify([{ product_id: SEED_PRODUCTS.mango, quantity: 1 }]),
         ]),
       ),
     ).rejects.toMatchObject(p0001('account_inactive'))

@@ -15,3 +15,20 @@
   - `npm run build` — passed (`tsc -b && vite build`)
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
   - `npm run test:e2e` — not run yet (expected red until Tasks 3-6 update UI/admin screens).
+
+## 2026-12-09 — Task 2: Groups, master products, listings, orders (database)
+
+- **What I did:**
+  - Rewrote `supabase/migrations/0002_products.sql`, `0003_orders.sql`, `0004_admin.sql`, `0006_admin_orders_jsonb.sql`, and `supabase/seed.sql` in place for v2.
+  - Added `groups`, `group_members`, and `group_products` with admin-only RLS (`products` also made admin-only; `group_members` writable only via `admin_add_member` / `admin_remove_member` so `signup_dismissed` stays consistent).
+  - Replaced customer product/order access with single-`jsonb` `security definer` RPCs: `my_groups()`, `group_catalogue(p_group_id)`, and `my_orders()`.
+  - Updated `place_order(p_group_id, p_items)` to require group membership, read prices from `group_products`, and lock/subtract shared stock on `products`.
+  - Updated `cancel_my_order(p_order_id)` to allow cancelling any pending order (paid or unpaid), even after group removal, while keeping lock order (`orders` -> `order_admin` -> `products`).
+  - Updated `admin_set_status` to `'pending' | 'fulfilled' | 'cancelled'`, added `admin_customers()`, `admin_dismiss_signup()`, `admin_add_member()`, `admin_remove_member()`, and added `group_id`/`group_name` to `admin_orders()`.
+  - Updated `tests/db/*`, `tests/db/helpers.ts` (`SEED_GROUPS`, `SEED_PRODUCTS`), and `tests/emulator/emulator.test.ts`.
+- **Tests run:**
+  - `npm run test:db` — 8 files, 252 passed
+  - `npm run test:emulator` — 1 file, 36 passed
+  - `npm run test:unit` — 5 files, 75 passed
+  - `npm run build` — passed (`tsc -b && vite build`)
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)

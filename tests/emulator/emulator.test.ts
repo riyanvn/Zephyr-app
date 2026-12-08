@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { phoneToEmail } from '../../src/lib/auth'
-import { asAdminDb, DATABASE_URL, resetDb, SEED, SEED_PASSWORD, SEED_PHONES, SEED_PRODUCTS } from '../db/helpers'
+import { asAdminDb, DATABASE_URL, resetDb, SEED, SEED_GROUPS, SEED_PASSWORD, SEED_PHONES, SEED_PRODUCTS } from '../db/helpers'
 import { DEFAULT_MAX_ROWS, startEmulator } from './server'
 
 const JWT_SECRET = 'emulator-test-secret-at-least-32-characters-long'
@@ -178,28 +178,31 @@ describe('auth', () => {
 })
 
 describe('as meera (resident)', () => {
-  it('sees only shown products, in name order', async () => {
+  it('reaches groups and products only through my_groups and group_catalogue, never tables directly', async () => {
     const meera = await signedIn('meera')
-    const { data, error, status } = await meera.from('products').select('*').order('name')
-    expect(error).toBeNull()
-    expect(status).toBe(200)
-    expect(data!.map((p) => p.name)).toEqual(['Coconut Chutney', 'Mango Pickle'])
+    for (const table of ['products', 'groups', 'group_members', 'group_products']) {
+      const direct = await meera.from(table).select('*')
+      expect(direct.error).toBeNull()
+      expect(direct.data).toEqual([])
+    }
+
+    const groups = await meera.rpc('my_groups')
+    expect(groups.error).toBeNull()
+    expect(groups.data).toEqual([
+      { id: SEED_GROUPS.north, name: 'North' },
+      { id: SEED_GROUPS.south, name: 'South' },
+    ])
+
+    const cat = await meera.rpc('group_catalogue', { p_group_id: SEED_GROUPS.north })
+    expect(cat.error).toBeNull()
+    expect((cat.data as { name: string }[]).map((p) => p.name)).toEqual(['Lime pickle', 'Mango pickle'])
   })
 
-  it('selects a column list with an eq filter', async () => {
-    const meera = await signedIn('meera')
-    const { data, error } = await meera
-      .from('products')
-      .select('id, name')
-      .eq('id', SEED_PRODUCTS.pickle)
-    expect(error).toBeNull()
-    expect(data).toEqual([{ id: SEED_PRODUCTS.pickle, name: 'Mango Pickle' }])
-  })
-
-  it('places an order through rpc, sees it in my_orders, and cannot read order_admin', async () => {
+  it('places an order through rpc, sees it in my_orders with group_name, and cannot read order_admin', async () => {
     const meera = await signedIn('meera')
     const placed = await meera.rpc('place_order', {
-      p_items: [{ product_id: SEED_PRODUCTS.pickle, quantity: 2 }],
+      p_group_id: SEED_GROUPS.north,
+      p_items: [{ product_id: SEED_PRODUCTS.mango, quantity: 2 }],
     })
     expect(placed.error).toBeNull()
     expect(typeof placed.data).toBe('number')
@@ -209,12 +212,13 @@ describe('as meera (resident)', () => {
     expect(mine.data).toHaveLength(1)
     expect(mine.data[0]).toMatchObject({
       id: placed.data,
+      group_name: 'North',
       status: 'pending',
-      total_paise: 36000,
+      total_paise: 24000,
       can_cancel: true,
     })
     expect(mine.data[0].items).toEqual([
-      { product_name: 'Mango Pickle', unit_price_paise: 18000, quantity: 2 },
+      { product_name: 'Mango pickle', unit_price_paise: 12000, quantity: 2 },
     ])
 
     const admin = await meera.from('order_admin').select('*')
@@ -225,7 +229,8 @@ describe('as meera (resident)', () => {
   it('a void rpc answers 204 with null data', async () => {
     const meera = await signedIn('meera')
     const placed = await meera.rpc('place_order', {
-      p_items: [{ product_id: SEED_PRODUCTS.pickle, quantity: 1 }],
+      p_group_id: SEED_GROUPS.north,
+      p_items: [{ product_id: SEED_PRODUCTS.mango, quantity: 1 }],
     })
     const cancelled = await meera.rpc('cancel_my_order', { p_order_id: placed.data })
     expect(cancelled).toMatchObject({ error: null, data: null, status: 204 })
@@ -234,33 +239,25 @@ describe('as meera (resident)', () => {
   it('surfaces a raised app error as error.message with code P0001 and status 400', async () => {
     const meera = await signedIn('meera')
     const { data, error, status } = await meera.rpc('place_order', {
-      p_items: [{ product_id: SEED_PRODUCTS.chutney, quantity: 5 }],
+      p_group_id: SEED_GROUPS.north,
+      p_items: [{ product_id: SEED_PRODUCTS.lime, quantity: 5 }],
     })
     expect(data).toBeNull()
     expect(status).toBe(400)
     expect(error).toMatchObject({ code: 'P0001' })
     expect(error!.message.startsWith('insufficient_stock:')).toBe(true)
-    expect(error!.message).toBe(`insufficient_stock:${SEED_PRODUCTS.chutney}:1`)
+    expect(error!.message).toBe(`insufficient_stock:${SEED_PRODUCTS.lime}:1`)
   })
 
-  it('an update blocked by RLS changes nothing and returns no rows', async () => {
+  it('an update blocked by RLS changes nothing and returns no rows; insert is 403 code 42501', async () => {
     const meera = await signedIn('meera')
-    const { data, error } = await meera
-      .from('products')
-      .update({ stock: 999 })
-      .eq('id', SEED_PRODUCTS.pickle)
-      .select()
-    expect(error).toBeNull()
-    expect(data).toEqual([])
-    const check = await meera.from('products').select('stock').eq('id', SEED_PRODUCTS.pickle)
-    expect(check.data).toEqual([{ stock: 20 }])
-  })
+    const upd = await meera.from('products').update({ stock: 999 }).eq('id', SEED_PRODUCTS.mango).select()
+    expect(upd.error).toBeNull()
+    expect(upd.data).toEqual([])
 
-  it('an insert refused by RLS is 403 with code 42501', async () => {
-    const meera = await signedIn('meera')
     const { error, status } = await meera
       .from('products')
-      .insert({ name: 'Fake', price_paise: 1, stock: 1, shown: true })
+      .insert({ name: 'Fake', stock: 1, active: true })
     expect(status).toBe(403)
     expect(error).toMatchObject({ code: '42501' })
   })
@@ -289,15 +286,22 @@ describe('as meera (resident)', () => {
 })
 
 describe('as admin', () => {
-  it('updates stock with update().eq() and the change persists', async () => {
+  it('selects a column list with eq and order on products, and updates stock', async () => {
     const admin = await signedIn('admin')
+    const sel = await admin
+      .from('products')
+      .select('id, name')
+      .eq('id', SEED_PRODUCTS.mango)
+    expect(sel.error).toBeNull()
+    expect(sel.data).toEqual([{ id: SEED_PRODUCTS.mango, name: 'Mango pickle' }])
+
     const upd = await admin
       .from('products')
       .update({ stock: 9 })
-      .eq('id', SEED_PRODUCTS.hidden)
+      .eq('id', SEED_PRODUCTS.archived)
     expect(upd).toMatchObject({ error: null, status: 204 })
 
-    const { data } = await admin.from('products').select('stock').eq('id', SEED_PRODUCTS.hidden)
+    const { data } = await admin.from('products').select('stock').eq('id', SEED_PRODUCTS.archived)
     expect(data).toEqual([{ stock: 9 }])
   })
 
@@ -305,17 +309,33 @@ describe('as admin', () => {
     const admin = await signedIn('admin')
     const ins = await admin
       .from('products')
-      .insert({ name: 'Jackfruit Jam', price_paise: 25000, stock: 3, shown: false })
+      .insert({ name: 'Jackfruit Jam', stock: 3, active: false })
       .select()
     expect(ins.error).toBeNull()
     expect(ins.status).toBe(201)
     expect(ins.data).toHaveLength(1)
-    expect(ins.data![0]).toMatchObject({ name: 'Jackfruit Jam', price_paise: 25000 })
+    expect(ins.data![0]).toMatchObject({ name: 'Jackfruit Jam', stock: 3, active: false })
 
     const del = await admin.from('products').delete().eq('id', ins.data![0].id)
     expect(del).toMatchObject({ error: null, status: 204 })
     const gone = await admin.from('products').select('id').eq('id', ins.data![0].id)
     expect(gone.data).toEqual([])
+  })
+
+  it('calls admin_customers and manages group_products directly', async () => {
+    const admin = await signedIn('admin')
+    const customers = await admin.rpc('admin_customers')
+    expect(customers.error).toBeNull()
+    expect(customers.data).toHaveLength(3)
+
+    const ins = await admin
+      .from('group_products')
+      .insert({ group_id: SEED_GROUPS.south, product_id: SEED_PRODUCTS.lime, price_paise: 8500 })
+      .select()
+    expect(ins.error).toBeNull()
+    expect(ins.data).toEqual([
+      { group_id: SEED_GROUPS.south, product_id: SEED_PRODUCTS.lime, price_paise: 8500, available: true },
+    ])
   })
 
   it("sets a resident's password through admin-users; the new password logs in", async () => {
@@ -451,7 +471,8 @@ describe('as anon', () => {
 
   it('an rpc anon may not execute is 401 with code 42501', async () => {
     const { error, status } = await client().rpc('place_order', {
-      p_items: [{ product_id: SEED_PRODUCTS.pickle, quantity: 1 }],
+      p_group_id: SEED_GROUPS.north,
+      p_items: [{ product_id: SEED_PRODUCTS.mango, quantity: 1 }],
     })
     expect(status).toBe(401)
     expect(error).toMatchObject({ code: '42501' })
@@ -550,7 +571,7 @@ describe('max_rows', () => {
     return c
   }
 
-  it('cuts a table select and a set-returning rpc to max_rows, but not a jsonb rpc', async () => {
+  it('cuts a table select to max_rows, but not jsonb rpcs (my_orders, admin_orders)', async () => {
     const admin = await onCapped('admin')
     const products = await admin.from('products').select('id').order('id')
     expect(products.error).toBeNull()
@@ -558,12 +579,15 @@ describe('max_rows', () => {
 
     const meera = await onCapped('meera')
     for (let i = 0; i < 3; i++) {
-      const placed = await meera.rpc('place_order', { p_items: [{ product_id: SEED_PRODUCTS.pickle, quantity: 1 }] })
+      const placed = await meera.rpc('place_order', {
+        p_group_id: SEED_GROUPS.north,
+        p_items: [{ product_id: SEED_PRODUCTS.mango, quantity: 1 }],
+      })
       expect(placed.error).toBeNull()
     }
     const mine = await meera.rpc('my_orders')
     expect(mine.error).toBeNull()
-    expect(mine.data).toHaveLength(2)
+    expect(mine.data).toHaveLength(3)
 
     const all = await admin.rpc('admin_orders')
     expect(all.error).toBeNull()
@@ -577,8 +601,8 @@ describe('max_rows', () => {
 
     await asAdminDb((db) =>
       db.query(
-        `insert into public.products (name, price_paise, stock, shown)
-         select 'Bulk ' || g, 100, 1, true from generate_series(1, 1001) g`,
+        `insert into public.products (name, stock, active)
+         select 'Bulk ' || g, 1, true from generate_series(1, 1001) g`,
       ),
     )
     const admin = await signedIn('admin')

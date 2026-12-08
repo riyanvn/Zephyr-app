@@ -27,14 +27,20 @@ export const SEED_PHONES = {
   arjun: '9000000003',
 } as const
 
+/** Fixed ids of the groups created by supabase/seed.sql. */
+export const SEED_GROUPS = {
+  north: 1,
+  south: 2,
+} as const
+
 /** Fixed ids of the products created by supabase/seed.sql. */
 export const SEED_PRODUCTS = {
-  /** Mango Pickle: shown, stock 20, 18000 paise. */
-  pickle: 1,
-  /** Coconut Chutney: shown, stock 1, 9050 paise. */
-  chutney: 2,
-  /** Banana Chips: hidden, stock 10, 12000 paise. */
-  hidden: 3,
+  /** Mango pickle: active, stock 20; North ₹120, South ₹130. */
+  mango: 1,
+  /** Lime pickle: active, stock 1; North ₹80, not listed in South. */
+  lime: 2,
+  /** Archived jam: active false, stock 10; not listed. */
+  archived: 3,
 } as const
 
 /** Password of every seed user. */

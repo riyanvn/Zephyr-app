@@ -1,21 +1,22 @@
--- Orders: placing and cancelling.
+-- Orders, group catalogues, placing and cancelling.
 --
--- Residents never write these tables directly. They place and cancel orders
--- only through the security definer functions below, which hold the stock
--- rules (design spec 7.4):
---   * stock never goes negative; duplicate lines are merged before checking;
---   * two buyers can never both take the last unit (products are locked
---     "for update", always in ascending id order so orders cannot deadlock);
---   * cancelling returns stock exactly once (the order row is locked and must
---     still be pending).
--- paid and refunded live only in order_admin, which only the admin can read.
--- Nobody writes order_admin directly: the admin changes paid and refunded
--- through admin_set_paid and admin_set_refunded (0004_admin.sql), which keep
--- refunded consistent with paid and status.
--- Residents see their orders through my_orders(), which exposes can_cancel
--- and nothing about payment.
+-- Customers never write these tables directly, and never read products, groups,
+-- or other groups' prices directly. They call the security definer jsonb RPCs
+-- my_groups(), group_catalogue(p_group_id), and my_orders(), plus place_order()
+-- and cancel_my_order().
+--
+-- Stock rules:
+--   * every order belongs to one group, and charges group_products.price_paise
+--     for that group at that moment;
+--   * stock is shared across all groups on public.products, never goes negative,
+--     and duplicate lines are merged before checking;
+--   * two buyers (even in different groups) can never both take the last unit
+--     (products are locked "for update" in ascending id order);
+--   * customers may cancel any of their own pending orders (paid or not), even
+--     if later removed from the group, returning stock exactly once.
 --
 -- Errors for the app are raised with errcode P0001 and one of these messages:
+--   not_in_group
 --   insufficient_stock:<product_id>:<available>
 --   product_unavailable:<product_id>
 --   invalid_quantity
@@ -27,8 +28,10 @@
 create table public.orders (
   id bigint generated always as identity primary key,
   customer_id uuid not null references public.profiles (id),
+  -- restrict: a group that has orders cannot be deleted (rename it instead).
+  group_id bigint not null references public.groups (id) on delete restrict,
   status text not null default 'pending'
-    check (status in ('pending', 'completed', 'cancelled')),
+    check (status in ('pending', 'fulfilled', 'cancelled')),
   total_paise int not null
     check (total_paise >= 0),
   created_at timestamptz not null default now(),
@@ -36,11 +39,12 @@ create table public.orders (
 );
 
 create index orders_customer_id_idx on public.orders (customer_id);
+create index orders_group_id_idx on public.orders (group_id);
 
 create table public.order_items (
   id bigint generated always as identity primary key,
   order_id bigint not null references public.orders (id) on delete cascade,
-  -- restrict: a product that has been ordered cannot be deleted (hide it instead).
+  -- restrict: a product that has been ordered cannot be deleted (archive it instead).
   product_id bigint not null references public.products (id) on delete restrict,
   product_name text not null,
   unit_price_paise int not null
@@ -72,10 +76,6 @@ alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 alter table public.order_admin enable row level security;
 
--- Default privileges grant everything to anon and authenticated; take it back.
--- All three tables are read-only for clients (residents read their own
--- orders and items, the admin reads everything). Every change goes through
--- the security definer functions.
 revoke all on public.orders, public.order_items, public.order_admin from anon, authenticated;
 revoke all on sequence public.orders_id_seq, public.order_items_id_seq from anon, authenticated;
 grant select on public.orders, public.order_items, public.order_admin to authenticated;
@@ -99,11 +99,62 @@ create policy order_admin_select_admin on public.order_admin
   for select to authenticated
   using ((select public.is_admin()));
 
+-- my_groups -------------------------------------------------------------------
+create function public.my_groups() returns jsonb
+language sql stable security definer
+set search_path = ''
+as $$
+  select coalesce(
+    (select jsonb_agg(
+              jsonb_build_object('id', g.id, 'name', g.name)
+              order by g.name, g.id)
+       from public.group_members gm
+       join public.groups g on g.id = gm.group_id
+      where gm.user_id = (select auth.uid())),
+    '[]'::jsonb
+  )
+$$;
+
+-- group_catalogue -------------------------------------------------------------
+-- Active products listed and available in p_group_id, with that group's price
+-- and the shared total stock. Callers (including admins) must be members.
+create function public.group_catalogue(p_group_id bigint) returns jsonb
+language plpgsql stable security definer
+set search_path = ''
+as $$
+begin
+  if p_group_id is null or not exists (
+    select 1 from public.group_members gm
+     where gm.group_id = p_group_id and gm.user_id = (select auth.uid())
+  ) then
+    raise exception using errcode = 'P0001', message = 'not_in_group';
+  end if;
+
+  return coalesce(
+    (select jsonb_agg(
+              jsonb_build_object(
+                'product_id', p.id,
+                'name', p.name,
+                'description', p.description,
+                'photo_path', p.photo_path,
+                'price_paise', gp.price_paise,
+                'stock', p.stock
+              )
+              order by p.name, p.id)
+       from public.group_products gp
+       join public.products p on p.id = gp.product_id
+      where gp.group_id = p_group_id
+        and gp.available
+        and p.active),
+    '[]'::jsonb
+  );
+end
+$$;
+
 -- place_order -----------------------------------------------------------------
--- p_items = [{"product_id": int, "quantity": int}, ...]. Any other keys (such
--- as a price) are ignored: names and prices come from products. Returns the
--- new order id.
-create function public.place_order(p_items jsonb) returns bigint
+-- p_items = [{"product_id": int, "quantity": int}, ...]. Any client-sent price
+-- is ignored: prices come from group_products for p_group_id at this moment.
+create function public.place_order(p_group_id bigint, p_items jsonb) returns bigint
 language plpgsql security definer
 set search_path = ''
 as $$
@@ -126,6 +177,14 @@ begin
     false
   ) then
     raise exception using errcode = 'P0001', message = 'account_inactive';
+  end if;
+
+  if p_group_id is null or not exists (
+    select 1 from public.group_members gm
+     where gm.group_id = p_group_id and gm.user_id = v_uid
+       for share
+  ) then
+    raise exception using errcode = 'P0001', message = 'not_in_group';
   end if;
 
   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then
@@ -159,20 +218,30 @@ begin
        group by 1
     ) m;
 
-  -- Lock the products in ascending id order. A concurrent order for the same
-  -- product waits here and then sees the stock this order leaves.
+  -- Lock the products in ascending id order. A concurrent order (even from
+  -- another group) waits here and then sees the stock this order leaves.
   perform 1 from public.products p
    where p.id = any (v_ids)
    order by p.id
      for update;
 
   for v_product in
-    select m.product_id, m.quantity, p.name, p.price_paise, p.stock, p.shown
+    select m.product_id,
+           m.quantity,
+           p.name,
+           p.stock,
+           p.active,
+           gp.price_paise,
+           gp.available as gp_available
       from unnest(v_ids, v_qtys) as m (product_id, quantity)
       left join public.products p on p.id = m.product_id
+      left join public.group_products gp
+        on gp.group_id = p_group_id and gp.product_id = p.id
      order by m.product_id
   loop
-    if v_product.name is null or not v_product.shown then
+    if v_product.name is null
+       or not v_product.active
+       or v_product.gp_available is distinct from true then
       raise exception using errcode = 'P0001',
         message = 'product_unavailable:' || v_product.product_id;
     end if;
@@ -192,14 +261,15 @@ begin
     from unnest(v_ids, v_qtys) as m (product_id, quantity)
    where p.id = m.product_id;
 
-  insert into public.orders (customer_id, total_paise)
-  values (v_uid, v_total::int)
+  insert into public.orders (customer_id, group_id, total_paise)
+  values (v_uid, p_group_id, v_total::int)
   returning id into v_order_id;
 
   insert into public.order_items (order_id, product_id, product_name, unit_price_paise, quantity)
-  select v_order_id, p.id, p.name, p.price_paise, m.quantity::int
+  select v_order_id, p.id, p.name, gp.price_paise, m.quantity::int
     from unnest(v_ids, v_qtys) as m (product_id, quantity)
     join public.products p on p.id = m.product_id
+    join public.group_products gp on gp.group_id = p_group_id and gp.product_id = p.id
    order by p.id;
 
   insert into public.order_admin (order_id) values (v_order_id);
@@ -209,9 +279,8 @@ end
 $$;
 
 -- cancel_my_order -------------------------------------------------------------
--- The caller's own order, while pending and not paid, by an active resident.
--- Every refusal is the same neutral not_cancellable, which says nothing about
--- payment or whether the order exists.
+-- The caller's own order, while pending (paid or unpaid), by an active user,
+-- even if they were later removed from the group.
 create function public.cancel_my_order(p_order_id bigint) returns void
 language plpgsql security definer
 set search_path = ''
@@ -219,17 +288,14 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_order public.orders%rowtype;
-  v_paid boolean;
 begin
-  -- Lock the order, then its payment row: an admin marking it paid at the
-  -- same moment either finishes first (and we see paid) or waits for us.
+  -- Lock the order, then its payment row (same lock order as admin functions).
   select o.* into v_order from public.orders o where o.id = p_order_id for update;
-  select a.paid into v_paid from public.order_admin a where a.order_id = p_order_id for update;
+  perform 1 from public.order_admin a where a.order_id = p_order_id for update;
 
   if v_order.id is null
      or v_order.customer_id is distinct from v_uid
      or v_order.status <> 'pending'
-     or v_paid is distinct from false
      or not coalesce(
        (select p.active from public.profiles p where p.id = v_uid for share),
        false
@@ -257,48 +323,50 @@ end
 $$;
 
 -- my_orders -------------------------------------------------------------------
--- The caller's orders, newest first. Never exposes paid or refunded.
-create function public.my_orders()
-returns table (
-  id bigint,
-  status text,
-  total_paise int,
-  created_at timestamptz,
-  can_cancel boolean,
-  items jsonb
-)
+-- The caller's orders as one jsonb array, newest first. Never exposes paid or
+-- refunded.
+create function public.my_orders() returns jsonb
 language sql stable security definer
 set search_path = ''
 as $$
-  select
-    o.id,
-    o.status,
-    o.total_paise,
-    o.created_at,
-    o.status = 'pending'
-      and coalesce(a.paid = false, false)
-      and coalesce((select p.active from public.profiles p where p.id = o.customer_id), false)
-      as can_cancel,
-    coalesce(
-      (select jsonb_agg(
-                jsonb_build_object(
-                  'product_name', i.product_name,
-                  'unit_price_paise', i.unit_price_paise,
-                  'quantity', i.quantity
-                ) order by i.id)
-         from public.order_items i
-        where i.order_id = o.id),
-      '[]'::jsonb
-    ) as items
-  from public.orders o
-  left join public.order_admin a on a.order_id = o.id
-  where o.customer_id = (select auth.uid())
-  order by o.created_at desc, o.id desc
+  select coalesce(
+    (select jsonb_agg(
+              jsonb_build_object(
+                'id', o.id,
+                'group_name', g.name,
+                'status', o.status,
+                'total_paise', o.total_paise,
+                'created_at', o.created_at,
+                'can_cancel', (
+                  o.status = 'pending'
+                  and coalesce((select p.active from public.profiles p where p.id = o.customer_id), false)
+                ),
+                'items', coalesce(
+                  (select jsonb_agg(
+                            jsonb_build_object(
+                              'product_name', i.product_name,
+                              'unit_price_paise', i.unit_price_paise,
+                              'quantity', i.quantity
+                            ) order by i.id)
+                     from public.order_items i
+                    where i.order_id = o.id),
+                  '[]'::jsonb
+                )
+              ) order by o.created_at desc, o.id desc)
+       from public.orders o
+       join public.groups g on g.id = o.group_id
+      where o.customer_id = (select auth.uid())),
+    '[]'::jsonb
+  )
 $$;
 
-revoke execute on function public.place_order(jsonb) from public, anon;
+revoke execute on function public.my_groups() from public, anon;
+revoke execute on function public.group_catalogue(bigint) from public, anon;
+revoke execute on function public.place_order(bigint, jsonb) from public, anon;
 revoke execute on function public.cancel_my_order(bigint) from public, anon;
 revoke execute on function public.my_orders() from public, anon;
-grant execute on function public.place_order(jsonb) to authenticated;
+grant execute on function public.my_groups() to authenticated;
+grant execute on function public.group_catalogue(bigint) to authenticated;
+grant execute on function public.place_order(bigint, jsonb) to authenticated;
 grant execute on function public.cancel_my_order(bigint) to authenticated;
 grant execute on function public.my_orders() to authenticated;
