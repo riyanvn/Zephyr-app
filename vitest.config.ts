@@ -24,6 +24,7 @@ export default defineConfig({
           environment: 'node',
           // Every file resets the one shared test database.
           fileParallelism: false,
+          env,
           setupFiles: ['tests/db/setup.ts'],
         },
       },
@@ -33,6 +34,7 @@ export default defineConfig({
           include: ['tests/emulator/**/*.test.ts'],
           environment: 'node',
           fileParallelism: false,
+          env,
           setupFiles: ['tests/db/setup.ts'],
           testTimeout: 20000,
           hookTimeout: 30000,
