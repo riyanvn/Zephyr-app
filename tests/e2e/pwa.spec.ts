@@ -9,8 +9,8 @@ test('manifest is installable: standalone, name, both icon sizes, maskable', asy
   expect(res.ok()).toBe(true)
   const m = await res.json()
   expect(m.display).toBe('standalone')
-  expect(m.name).toBe('Community Orders')
-  expect(m.short_name).toBe('Orders')
+  expect(m.name).toBe('Zephyr')
+  expect(m.short_name).toBe('Zephyr')
   expect(m.start_url).toBe('/')
   const sizes = m.icons.map((i: { sizes: string }) => i.sizes)
   expect(sizes).toContain('192x192')
@@ -25,8 +25,9 @@ test('manifest is installable: standalone, name, both icon sizes, maskable', asy
 
 test('page head has the iPhone and theme tags', async ({ page }) => {
   await page.goto('/login')
+  await expect(page).toHaveTitle(/Zephyr/)
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1)
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#065f46')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#1B4332')
   await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute('content', 'yes')
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /apple-touch-icon\.png$/)
 })

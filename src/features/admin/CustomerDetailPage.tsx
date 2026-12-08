@@ -40,12 +40,12 @@ function Section({
   children: ReactNode
 }) {
   return (
-    <section className="space-y-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
-      <h2 className="font-bold">{title}</h2>
+    <section className="space-y-3 rounded-2xl border border-oat-border bg-white p-4 shadow-xs">
+      <h2 className="font-bold text-ink">{title}</h2>
       {children}
       {msg?.section === section && msg.error && <ErrorNote message={msg.error} />}
       {msg?.section === section && msg.notice && (
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-900">
+        <p role="status" className="rounded-xl bg-sage px-3 py-2 text-sm font-medium text-forest">
           {msg.notice}
         </p>
       )}
@@ -129,13 +129,13 @@ export default function CustomerDetailPage() {
 
   return (
     <div className="space-y-4">
-      <Link to="/admin/customers" className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-800 underline">
+      <Link to="/admin/customers" className="inline-flex min-h-11 items-center text-sm font-semibold text-forest underline underline-offset-2">
         All customers
       </Link>
 
-      <div data-testid="customer-summary" className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
+      <div data-testid="customer-summary" className="rounded-2xl border border-oat-border bg-white p-4 shadow-xs">
         <div className="flex items-start justify-between gap-3">
-          <h1 className="min-w-0 break-words text-xl font-bold">{customer.full_name}</h1>
+          <h1 className="font-display min-w-0 break-words text-2xl font-semibold text-ink">{customer.full_name}</h1>
           <StatusBadges p={customer} />
         </div>
         <p className="break-all text-sm text-stone-600">

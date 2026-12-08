@@ -59,7 +59,7 @@ function ProductRow({
     <li
       data-testid="admin-product"
       aria-busy={busy}
-      className={`rounded-xl bg-white p-3 shadow-sm ring-1 ring-stone-200 ${busy ? 'opacity-70' : ''}`}
+      className={`rounded-2xl border border-oat-border bg-white p-4 shadow-xs ${busy ? 'opacity-70' : ''}`}
     >
       <div className="flex gap-3">
         {p.photo_path ? (
@@ -76,8 +76,8 @@ function ProductRow({
               </span>
             )}
           </div>
-          {p.description && <p className="break-words text-sm text-stone-600">{p.description}</p>}
-          <p className="mt-1 text-xs font-medium text-emerald-800">{listingsText}</p>
+          {p.description && <p className="break-words text-sm text-ink-muted">{p.description}</p>}
+          <p className="mt-1 text-xs font-medium text-forest">{listingsText}</p>
         </div>
       </div>
 
@@ -96,7 +96,7 @@ function ProductRow({
             value={draft}
             disabled={busy}
             onChange={(e) => setDraft(e.target.value)}
-            className="min-h-11 w-20 rounded-lg border border-stone-300 bg-white px-2 text-center text-base text-stone-900"
+            className="min-h-11 w-20 rounded-xl border border-oat-border bg-white px-2 text-center text-base tabular-nums text-ink"
           />
         </label>
         <button
@@ -223,7 +223,7 @@ export default function ProductsAdminPage() {
   return (
     <>
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">Products</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-ink">Products</h1>
         {editing === null && (
           <button type="button" onClick={() => setEditing('new')} className={primaryClass}>
             Add product

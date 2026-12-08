@@ -129,3 +129,23 @@
   - `npm run test:e2e` — 36 passed (0 failed)
   - `npm run build` — passed (`tsc -b && vite build`)
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
+
+## 2026-12-09 — Zephyr rebrand, UI refresh & live cloud setup
+
+- **What I did:**
+  - Provisioned Supabase project `zephyr-website` (`smepawgfikpttapnwmbp`, `ap-south-1`), applied migrations `0001_profiles` through `0006_admin_orders_jsonb`, deployed Edge Function `admin-users` (`v1`, `verify_jwt: true`), verified live sign-up (`9446028420`) and promoted that account to `admin`.
+  - Created and connected Cloudflare Pages project `zephyr-website` (`https://zephyr-website-4o5.pages.dev`) to `github` (`riyanvn/Zephyr-app`) on branch `build/order-app` with `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `NODE_VERSION=22`.
+  - Rebranded the application to **Zephyr** for direct-from-farmer organic produce:
+    - Added semantic Tailwind v4 tokens in `src/index.css` (`--font-display`, warm linen `#FBF9F4`, oat `#F3EEE3`, deep forest `#1B4332`, sage `#E8F0EA`, terracotta `#9A4D26`, charcoal ink `#1C221D`, muted ink `#50574F`).
+    - Added botanical leaf + breeze SVG `BrandMark` and updated `APP_NAME = 'Zephyr'`, `index.html`, `vite.config.ts` (`THEME_COLOR = '#1B4332'`, manifest `name`/`short_name`: `'Zephyr'`), `scripts/make-icons.mjs`, and regenerated `public/favicon.svg` + `public/icons/*.png`.
+    - Redesigned `AuthShell` (`src/components/Layout.tsx`) into a two-zone editorial farm welcome screen (mobile header strip + desktop farm-direct story panel alongside the auth card) and updated `LoginPage.tsx`, `SignUpPage.tsx`, and `RequireRole.tsx`.
+    - Refreshed `ShopNav.tsx`, `ProductsPage.tsx`, `CartPage.tsx`, `MyOrdersPage.tsx`, `statusStyle.ts`, and admin surfaces (`AdminLayout.tsx`, `fields.tsx`, `OrdersPage.tsx`, `ByGroupPage.tsx`, `ByProductPage.tsx`, `ProductsAdminPage.tsx`, `ProductForm.tsx`, `CustomersPage.tsx`, `CustomerDetailPage.tsx`, `GroupsPage.tsx`, `GroupDetailPage.tsx`) preserving zero decorative motion, >= 44px touch targets, WCAG AA contrast, and all existing labels/copy/tests.
+    - Updated `tests/e2e/pwa.spec.ts` for `Zephyr` and `#1B4332`, and saved plan at `docs/superpowers/plans/2026-12-09-zephyr-brand-ui.md`.
+- **Tests run:**
+  - `npm run build` — passed (`tsc -b && vite build`)
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors on 74 files)
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npm run test:db` — 8 files, 253 passed
+  - `npm run test:emulator` — 1 file, 36 passed
+  - `npm run test:e2e` — 36 passed (0 failed, including `@axe-core/playwright` and `390x844` overflow checks)

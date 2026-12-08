@@ -7,15 +7,15 @@ import { useAuth } from './useAuth'
 function Blocked({ message, onRetry }: { message: string; onRetry?: () => void }) {
   const { signOut } = useAuth()
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-stone-50 px-6 text-center">
-      <p role="alert" className="max-w-xs text-lg font-medium text-stone-900">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-linen px-6 text-center">
+      <p role="alert" className="max-w-xs text-lg font-medium text-ink">
         {message}
       </p>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="min-h-12 rounded-lg bg-emerald-800 px-6 font-semibold text-white"
+          className="min-h-12 rounded-xl bg-forest px-6 font-semibold text-white active:bg-forest-hover"
         >
           Retry
         </button>
@@ -25,8 +25,8 @@ function Blocked({ message, onRetry }: { message: string; onRetry?: () => void }
         onClick={() => void signOut()}
         className={
           onRetry
-            ? 'min-h-12 rounded-lg border border-stone-300 bg-white px-6 font-semibold text-stone-800'
-            : 'min-h-12 rounded-lg bg-emerald-800 px-6 font-semibold text-white'
+            ? 'min-h-12 rounded-xl border border-oat-border bg-white px-6 font-semibold text-ink active:bg-oat'
+            : 'min-h-12 rounded-xl bg-forest px-6 font-semibold text-white active:bg-forest-hover'
         }
       >
         Log out

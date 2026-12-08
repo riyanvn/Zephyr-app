@@ -29,7 +29,7 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
     <li
       data-testid="admin-order"
       aria-busy={busy}
-      className={`rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200 ${busy ? 'opacity-70' : ''}`}
+      className={`rounded-2xl border border-oat-border bg-white p-4 shadow-xs ${busy ? 'opacity-70' : ''}`}
     >
       <div className="flex items-start justify-between gap-3">
         <p className="font-bold">Order #{o.id}</p>
@@ -67,7 +67,7 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
           value={o.status}
           disabled={busy}
           onChange={(e) => void change(() => setOrderStatus(o.id, e.target.value as OrderStatus))}
-          className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 text-base disabled:opacity-60"
+          className="min-h-11 rounded-xl border border-oat-border bg-white px-3 text-base text-ink disabled:opacity-60"
         >
           <option value="pending">Pending</option>
           <option value="fulfilled">Fulfilled</option>

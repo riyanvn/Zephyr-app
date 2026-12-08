@@ -5,7 +5,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // To rename the app on phones, change `name` and `short_name` below.
 // `short_name` is the label under the home-screen icon.
-const THEME_COLOR = '#065f46' // emerald-800, the app's brand colour; keep in step with index.html
+const THEME_COLOR = '#1B4332' // deep botanical forest, brand colour; keep in step with index.html
 
 export default defineConfig({
   // The whole app is one ~530 kB file (150 kB over the wire), fine for this size.
@@ -16,8 +16,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Community Orders',
-        short_name: 'Orders',
+        name: 'Zephyr',
+        short_name: 'Zephyr',
+        description: 'Farm-direct organic produce, straight from the farmer to your community group.',
         start_url: '/',
         scope: '/',
         display: 'standalone',

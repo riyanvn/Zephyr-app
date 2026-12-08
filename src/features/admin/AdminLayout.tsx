@@ -7,14 +7,14 @@ import { fetchAdminCustomers, fetchAdminOrders } from './adminApi'
 import { AdminAlertsContext, AdminContext } from './adminContext'
 
 const tab = ({ isActive }: { isActive: boolean }) =>
-  `flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg px-2 text-sm font-semibold ${
+  `flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl px-2 text-sm font-semibold ${
     isActive
-      ? 'bg-emerald-800 text-white'
-      : 'bg-white text-stone-800 ring-1 ring-stone-300 active:bg-stone-100'
+      ? 'bg-forest text-white shadow-xs'
+      : 'bg-white text-ink ring-1 ring-oat-border active:bg-oat'
   }`
 
 const control =
-  'min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-base text-stone-900'
+  'min-h-11 w-full rounded-xl border border-oat-border bg-white px-3 text-base text-ink focus:border-forest'
 
 type Filters = {
   status: string
@@ -170,7 +170,7 @@ export default function AdminLayout() {
                 <span
                   aria-label={`${needsGroupCount} need a group`}
                   className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${
-                    isActive ? 'bg-white text-emerald-900' : 'bg-amber-200 text-amber-950'
+                    isActive ? 'bg-white text-forest' : 'bg-amber-200 text-amber-950'
                   }`}
                 >
                   {needsGroupCount}
@@ -217,7 +217,7 @@ export default function AdminLayout() {
                   aria-expanded={panelOpen}
                   aria-controls="admin-filters"
                   onClick={() => setPanelOpen((o) => !o)}
-                  className="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 active:bg-stone-100"
+                  className="min-h-11 shrink-0 whitespace-nowrap rounded-xl border border-oat-border bg-white px-3 text-sm font-semibold text-ink active:bg-oat"
                 >
                   {activeCount > 0 ? `Filters (${activeCount})` : 'Filters'}
                 </button>
@@ -225,14 +225,14 @@ export default function AdminLayout() {
                   type="button"
                   disabled={refreshing}
                   onClick={() => void reload()}
-                  className="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 active:bg-stone-100 disabled:opacity-60"
+                  className="min-h-11 shrink-0 whitespace-nowrap rounded-xl border border-oat-border bg-white px-3 text-sm font-semibold text-ink active:bg-oat disabled:opacity-60"
                 >
                   {refreshing ? 'Refreshing...' : 'Refresh'}
                 </button>
               </div>
 
               {panelOpen && (
-                <div id="admin-filters" className="grid grid-cols-2 gap-3 rounded-xl bg-white p-3 ring-1 ring-stone-200">
+                <div id="admin-filters" className="grid grid-cols-2 gap-3 rounded-2xl border border-oat-border bg-white p-3.5 shadow-xs">
                   {isList && (
                     <label className="block">
                       <span className="mb-1 block text-xs font-medium text-stone-700">Status</span>
@@ -305,7 +305,7 @@ export default function AdminLayout() {
                   <button
                     type="button"
                     onClick={() => setFilters((f) => ({ ...EMPTY, search: f.search }))}
-                    className="col-span-2 min-h-11 rounded-lg border border-stone-300 text-sm font-semibold active:bg-stone-100"
+                    className="col-span-2 min-h-11 rounded-xl border border-oat-border text-sm font-semibold text-ink active:bg-oat"
                   >
                     Clear filters
                   </button>

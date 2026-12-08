@@ -30,7 +30,7 @@ export default function SignUpPage() {
   }
 
   return (
-    <AuthShell title="Create your account">
+    <AuthShell title="Create your account" subtitle="Sign up with your mobile number to join a Zephyr delivery group.">
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field
           label="Name"
@@ -70,9 +70,9 @@ export default function SignUpPage() {
           {busy ? 'Creating account...' : 'Sign up'}
         </PrimaryButton>
       </form>
-      <p className="mt-5 text-center text-sm text-stone-600">
+      <p className="mt-6 text-center text-sm text-ink-muted">
         Already have an account?{' '}
-        <Link to="/login" className="font-semibold text-emerald-800 underline">
+        <Link to="/login" className="font-semibold text-forest underline underline-offset-2">
           Log in
         </Link>
       </p>

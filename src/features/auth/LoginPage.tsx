@@ -28,7 +28,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthShell title="Log in">
+    <AuthShell title="Log in" subtitle="Welcome back. Enter your mobile number to order.">
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field
           label="Mobile number"
@@ -54,9 +54,9 @@ export default function LoginPage() {
           {busy ? 'Logging in...' : 'Log in'}
         </PrimaryButton>
       </form>
-      <p className="mt-5 text-center text-sm text-stone-600">
+      <p className="mt-6 text-center text-sm text-ink-muted">
         New here?{' '}
-        <Link to="/signup" className="font-semibold text-emerald-800 underline">
+        <Link to="/signup" className="font-semibold text-forest underline underline-offset-2">
           Create an account
         </Link>
       </p>

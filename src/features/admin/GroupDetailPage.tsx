@@ -267,19 +267,19 @@ export default function GroupDetailPage() {
 
   return (
     <div className="space-y-4">
-      <Link to="/admin/groups" className="inline-flex min-h-11 items-center text-sm font-semibold text-emerald-800 underline">
+      <Link to="/admin/groups" className="inline-flex min-h-11 items-center text-sm font-semibold text-forest underline underline-offset-2">
         All groups
       </Link>
 
-      <h1 className="text-xl font-bold">{group.name}</h1>
+      <h1 className="font-display text-2xl font-semibold tracking-tight text-ink">{group.name}</h1>
       <ErrorNote message={error} />
       {notice && (
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-900">
+        <p role="status" className="rounded-xl bg-sage px-3 py-2 text-sm font-medium text-forest">
           {notice}
         </p>
       )}
 
-      <section className="space-y-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
+      <section className="space-y-3 rounded-2xl border border-oat-border bg-white p-4 shadow-xs">
         <h2 className="font-bold">Group settings</h2>
         <form onSubmit={(e) => void onRename(e)} className="flex flex-wrap items-end gap-2">
           <div className="min-w-44 flex-1">

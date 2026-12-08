@@ -10,14 +10,14 @@ export default function ByGroupPage() {
   return (
     <ul className="space-y-4">
       {groups.map((g) => (
-        <li key={g.groupId} data-testid="order-group" className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-200">
+        <li key={g.groupId} data-testid="order-group" className="rounded-2xl border border-oat-border bg-white p-4 shadow-xs">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="text-lg font-bold">{g.groupName}</h2>
-            <p className="font-bold" aria-label={`Total for ${g.groupName}`}>
+            <h2 className="font-display text-lg font-semibold text-ink">{g.groupName}</h2>
+            <p className="font-bold tabular-nums text-forest" aria-label={`Total for ${g.groupName}`}>
               {formatRupees(g.totalPaise)}
             </p>
           </div>
-          <ul className="mt-2 divide-y divide-stone-200">
+          <ul className="mt-2 divide-y divide-oat-border">
             {g.orders.map((o) => (
               <li key={o.id} className={`py-3 ${o.status === 'cancelled' ? 'text-stone-600' : ''}`}>
                 <div className="flex items-start justify-between gap-3">

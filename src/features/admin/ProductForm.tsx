@@ -43,7 +43,7 @@ function ProductListingRow({
     <li data-testid="product-listing" className="space-y-2 py-2">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium">{groupName}</span>
-        <span className="text-sm font-semibold text-emerald-800">{formatRupees(listing.price_paise)}</span>
+        <span className="text-sm font-semibold tabular-nums text-forest">{formatRupees(listing.price_paise)}</span>
       </div>
       <form
         onSubmit={(e) => {
@@ -58,7 +58,7 @@ function ProductListingRow({
           value={priceDraft}
           disabled={busy}
           onChange={(e) => setPriceDraft(e.target.value)}
-          className="min-h-11 w-28 rounded-lg border border-stone-300 bg-white px-2 text-base text-stone-900"
+          className="min-h-11 w-28 rounded-xl border border-oat-border bg-white px-2 text-base tabular-nums text-ink"
         />
         <button type="submit" disabled={busy || !dirty} className={primaryClass}>
           Save

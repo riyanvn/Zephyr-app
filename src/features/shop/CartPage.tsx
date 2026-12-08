@@ -14,7 +14,7 @@ import {
 import { ShopNav } from './ShopNav'
 
 const stepper =
-  'flex size-11 items-center justify-center rounded-lg border border-stone-300 text-lg font-semibold active:bg-stone-100 disabled:opacity-40'
+  'flex size-11 items-center justify-center rounded-xl text-lg font-semibold text-ink active:bg-white disabled:opacity-40'
 
 /**
  * Keeps what the user is typing as text, so the field can be cleared. The cart changes on
@@ -47,7 +47,7 @@ function QuantityInput({
       onKeyDown={(e) => {
         if (e.key === 'Enter') commit()
       }}
-      className="min-h-11 w-16 rounded-lg border border-stone-300 text-center text-base"
+      className="min-h-11 w-14 rounded-lg border border-oat-border bg-white text-center text-base tabular-nums text-ink"
     />
   )
 }
@@ -132,78 +132,86 @@ export default function CartPage() {
   return (
     <Layout>
       <ShopNav />
-      <h1 className="mb-4 text-2xl font-bold">Your cart</h1>
+      <h1 className="font-display mb-4 text-3xl font-semibold tracking-tight text-ink">Your cart</h1>
       {activeGroup && cart.lines.length > 0 && (
-        <p className="mb-3 text-sm text-stone-700">
-          Ordering for <span className="font-semibold text-stone-900">{activeGroup.name}</span>
+        <p className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-sage px-3.5 py-1 text-sm text-forest">
+          Ordering for <span className="font-semibold">{activeGroup.name}</span>
         </p>
       )}
       {cart.lines.length === 0 ? (
-        <p className="text-stone-600">
+        <div className="rounded-2xl border border-oat-border bg-white p-5 text-ink-muted shadow-xs">
           Your cart is empty.{' '}
-          <Link to="/" className="font-semibold text-emerald-800 underline">
+          <Link to="/" className="font-semibold text-forest underline underline-offset-2">
             Browse products
           </Link>
-        </p>
+        </div>
       ) : (
         <>
           <ul className="space-y-3">
             {rows.map(({ line, product }) => (
-              <li key={line.productId} className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-stone-200">
+              <li key={line.productId} className="rounded-2xl border border-oat-border bg-white p-4 shadow-xs">
                 {!product ? (
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-sm text-stone-700">
+                    <p className="text-sm text-ink-muted">
                       {products ? 'An item in your cart is no longer available.' : 'Loading...'}
                     </p>
                     <button
                       type="button"
                       onClick={() => cart.remove(line.productId)}
-                      className="min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-medium"
+                      className="min-h-11 rounded-xl border border-oat-border px-3.5 text-sm font-medium text-ink active:bg-oat"
                     >
                       Remove
                     </button>
                   </div>
                 ) : (
                   <>
-                    <div className="flex justify-between gap-3">
-                      <h2 className="font-semibold">{product.name}</h2>
-                      <p className="font-semibold">{formatRupees(product.price_paise * line.quantity)}</p>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h2 className="font-display text-lg font-semibold text-ink">{product.name}</h2>
+                        <p className="text-sm tabular-nums text-ink-muted">
+                          {formatRupees(product.price_paise)} each
+                        </p>
+                      </div>
+                      <p className="tabular-nums text-base font-bold text-forest">
+                        {formatRupees(product.price_paise * line.quantity)}
+                      </p>
                     </div>
-                    <p className="text-sm text-stone-600">{formatRupees(product.price_paise)} each</p>
                     {line.quantity > product.stock && (
-                      <p className="mt-1 text-sm font-medium text-red-800">
+                      <p className="mt-2 text-sm font-medium text-red-800">
                         {product.stock < 1 ? 'Out of stock' : `Only ${product.stock} left of this item`}
                       </p>
                     )}
-                    <div className="mt-2 flex items-center gap-2">
-                      <button
-                        type="button"
-                        aria-label={`Decrease ${product.name}`}
-                        onClick={() => cart.setQuantity(line.productId, line.quantity - 1)}
-                        className={stepper}
-                      >
-                        -
-                      </button>
-                      <QuantityInput
-                        label={`Quantity of ${product.name}`}
-                        value={line.quantity}
-                        max={Math.max(product.stock, 1)}
-                        onCommit={(n) => cart.setQuantity(line.productId, n)}
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Increase ${product.name}`}
-                        disabled={line.quantity >= product.stock}
-                        onClick={() => cart.setQuantity(line.productId, line.quantity + 1)}
-                        className={stepper}
-                      >
-                        +
-                      </button>
+                    <div className="mt-3 flex items-center gap-2">
+                      <div className="inline-flex items-center gap-1 rounded-xl border border-oat-border bg-linen p-0.5">
+                        <button
+                          type="button"
+                          aria-label={`Decrease ${product.name}`}
+                          onClick={() => cart.setQuantity(line.productId, line.quantity - 1)}
+                          className={stepper}
+                        >
+                          -
+                        </button>
+                        <QuantityInput
+                          label={`Quantity of ${product.name}`}
+                          value={line.quantity}
+                          max={Math.max(product.stock, 1)}
+                          onCommit={(n) => cart.setQuantity(line.productId, n)}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Increase ${product.name}`}
+                          disabled={line.quantity >= product.stock}
+                          onClick={() => cart.setQuantity(line.productId, line.quantity + 1)}
+                          className={stepper}
+                        >
+                          +
+                        </button>
+                      </div>
                       <button
                         type="button"
                         aria-label={`Remove ${product.name}`}
                         onClick={() => cart.remove(line.productId)}
-                        className="ml-auto min-h-11 rounded-lg px-3 text-sm font-medium text-red-800 active:bg-red-50"
+                        className="ml-auto min-h-11 rounded-xl px-3.5 text-sm font-medium text-red-800 active:bg-red-50"
                       >
                         Remove
                       </button>
@@ -213,20 +221,25 @@ export default function CartPage() {
               </li>
             ))}
           </ul>
-          <div className="mt-5 flex items-center justify-between text-lg font-bold">
-            <span>Total</span>
-            <span data-testid="cart-total">{formatRupees(total)}</span>
-          </div>
-          <div className="mt-3 space-y-3">
-            <ErrorNote message={error} />
-            <button
-              type="button"
-              disabled={busy || !products || hasMissing || activeGroupId === null}
-              onClick={() => void placeOrder()}
-              className="min-h-12 w-full rounded-lg bg-emerald-800 px-4 text-base font-semibold text-white active:bg-emerald-900 disabled:opacity-60"
-            >
-              Place order
-            </button>
+          <div className="mt-5 rounded-2xl border border-oat-border bg-oat/70 p-4">
+            <div className="flex items-center justify-between text-lg font-bold text-ink">
+              <span>Total</span>
+              <span data-testid="cart-total" className="tabular-nums text-xl text-forest">
+                {formatRupees(total)}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-ink-muted">Payment is collected offline at delivery.</p>
+            <div className="mt-4 space-y-3">
+              <ErrorNote message={error} />
+              <button
+                type="button"
+                disabled={busy || !products || hasMissing || activeGroupId === null}
+                onClick={() => void placeOrder()}
+                className="min-h-12 w-full rounded-xl bg-forest px-4 text-base font-semibold text-white active:bg-forest-hover disabled:opacity-60"
+              >
+                Place order
+              </button>
+            </div>
           </div>
         </>
       )}

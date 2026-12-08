@@ -1,7 +1,31 @@
 @import 'tailwindcss';
 
+@theme {
+  --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  --color-linen: #FBF9F4;
+  --color-oat: #F3EEE3;
+  --color-oat-border: #E2DBD0;
+  --color-forest: #1B4332;
+  --color-forest-hover: #133124;
+  --color-moss: #2D6A4F;
+  --color-sage: #E8F0EA;
+  --color-terracotta: #9A4D26;
+  --color-harvest-gold: #E9C46A;
+  --color-ink: #1C221D;
+  --color-ink-muted: #50574F;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-linen);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
 /* A visible keyboard focus ring on every control, on light and dark backgrounds. */
 :focus-visible {
-  outline: 3px solid #b45309;
+  outline: 3px solid #9A4D26;
   outline-offset: 2px;
 }

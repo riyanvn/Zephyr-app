@@ -69,9 +69,9 @@ export default function GroupsPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">Groups</h1>
+      <h1 className="font-display text-2xl font-semibold tracking-tight text-ink">Groups</h1>
 
-      <form onSubmit={(e) => void onCreate(e)} className="flex flex-wrap items-end gap-2 rounded-xl bg-white p-3 shadow-sm ring-1 ring-stone-200">
+      <form onSubmit={(e) => void onCreate(e)} className="flex flex-wrap items-end gap-2 rounded-2xl border border-oat-border bg-white p-3.5 shadow-xs">
         <div className="min-w-44 flex-1">
           <FieldBox label="New group name">
             <input
@@ -101,10 +101,10 @@ export default function GroupsPage() {
             <li key={g.id} data-testid="admin-group">
               <Link
                 to={`/admin/groups/${g.id}`}
-                className="flex min-h-14 items-center justify-between gap-3 rounded-xl bg-white p-3 shadow-sm ring-1 ring-stone-200 active:bg-stone-100"
+                className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-oat-border bg-white p-3.5 shadow-xs active:bg-oat"
               >
-                <span className="font-semibold text-emerald-900">{g.name}</span>
-                <span className="text-sm text-stone-600">
+                <span className="font-semibold text-forest">{g.name}</span>
+                <span className="text-sm text-ink-muted">
                   {memberCount} {memberCount === 1 ? 'member' : 'members'} · {productCount}{' '}
                   {productCount === 1 ? 'product' : 'products'}
                 </span>

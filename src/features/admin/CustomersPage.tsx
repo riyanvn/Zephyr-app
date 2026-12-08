@@ -93,7 +93,7 @@ export default function CustomersPage() {
 
   return (
     <>
-      <h1 className="mb-3 text-xl font-bold">Customers</h1>
+      <h1 className="font-display mb-3 text-2xl font-semibold tracking-tight text-ink">Customers</h1>
       <div className="mb-3 space-y-2">
         <input
           type="search"
@@ -124,7 +124,7 @@ export default function CustomersPage() {
             <li
               key={c.id}
               data-testid="admin-customer"
-              className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-stone-200"
+              className="rounded-2xl border border-oat-border bg-white p-3.5 shadow-xs"
             >
               <Link
                 to={`/admin/customers/${c.id}`}
@@ -148,7 +148,7 @@ export default function CustomersPage() {
                         value={chosenGroupId}
                         disabled={busy}
                         onChange={(e) => setSelectedGroup((s) => ({ ...s, [c.id]: e.target.value }))}
-                        className="min-h-11 min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2 text-sm text-stone-900"
+                        className="min-h-11 min-w-0 flex-1 rounded-xl border border-oat-border bg-white px-2 text-sm text-ink"
                       >
                         {groups.map((g) => (
                           <option key={g.id} value={String(g.id)}>

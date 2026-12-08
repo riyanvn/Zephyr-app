@@ -90,16 +90,21 @@ export default function ProductsPage() {
   return (
     <Layout>
       <ShopNav />
-      <h1 className="mb-4 text-2xl font-bold">Products</h1>
+      <div className="mb-5">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">Products</h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          Fresh organic produce sourced directly from partner farmers.
+        </p>
+      </div>
 
       {groups && groups.length > 1 && activeGroupId !== null && (
-        <div className="mb-4 space-y-2">
+        <div className="mb-5 space-y-2.5 rounded-2xl border border-oat-border bg-white p-4 shadow-xs">
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-stone-700">Delivery group</span>
+            <span className="mb-1.5 block text-sm font-medium text-ink">Delivery group</span>
             <select
               value={activeGroupId}
               onChange={(e) => onGroupChange(Number(e.target.value))}
-              className="min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-base text-stone-900"
+              className="min-h-11 w-full rounded-xl border border-oat-border bg-linen/60 px-3 text-base text-ink focus:border-forest focus:bg-white"
             >
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -112,21 +117,21 @@ export default function ProductsPage() {
             <div
               role="region"
               aria-label="Confirm group change"
-              className="rounded-xl bg-amber-50 p-3 ring-1 ring-amber-200"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-3.5"
             >
-              <p className="text-sm font-medium text-stone-900">Switch group? Your cart will be emptied.</p>
-              <div className="mt-2 flex gap-2">
+              <p className="text-sm font-medium text-ink">Switch group? Your cart will be emptied.</p>
+              <div className="mt-2.5 flex gap-2">
                 <button
                   type="button"
                   onClick={confirmSwitch}
-                  className="min-h-11 flex-1 rounded-lg bg-emerald-800 px-3 text-sm font-semibold text-white"
+                  className="min-h-11 flex-1 rounded-xl bg-forest px-3 text-sm font-semibold text-white active:bg-forest-hover"
                 >
                   Switch group
                 </button>
                 <button
                   type="button"
                   onClick={() => setPendingSwitch(null)}
-                  className="min-h-11 flex-1 rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800"
+                  className="min-h-11 flex-1 rounded-xl border border-oat-border bg-white px-3 text-sm font-semibold text-ink active:bg-oat"
                 >
                   Keep current group
                 </button>
@@ -137,50 +142,65 @@ export default function ProductsPage() {
       )}
 
       <ErrorNote message={error} />
-      {(!groups || catalogueLoading) && !error && <p className="text-stone-600">Loading...</p>}
+      {(!groups || catalogueLoading) && !error && <p className="text-ink-muted">Loading...</p>}
       {groups?.length === 0 && (
-        <p className="rounded-xl bg-white p-4 text-stone-700 shadow-sm ring-1 ring-stone-200">
+        <p className="rounded-2xl border border-oat-border bg-white p-5 text-ink shadow-xs">
           You&apos;ll be able to order once we&apos;ve added you to a group.
         </p>
       )}
       {visibleProducts?.length === 0 && (
-        <p className="text-stone-600">Nothing is on sale in this group right now.</p>
+        <p className="rounded-2xl border border-oat-border bg-white p-5 text-ink-muted shadow-xs">
+          Nothing is on sale in this group right now.
+        </p>
       )}
-      <ul className="space-y-3">
+      <ul className="space-y-3.5">
         {visibleProducts?.map((p) => {
           const inCart = cart.lines.find((l) => l.productId === p.product_id)?.quantity ?? 0
           const soldOut = p.stock < 1
           const atLimit = !soldOut && inCart >= p.stock
           return (
-            <li key={p.product_id} className="flex gap-3 rounded-xl bg-white p-3 shadow-sm ring-1 ring-stone-200">
+            <li
+              key={p.product_id}
+              className="flex gap-4 rounded-2xl border border-oat-border bg-white p-4 shadow-xs"
+            >
               {p.photo_path && (
                 <img
                   src={photoUrl(p.photo_path)}
                   alt=""
-                  className="size-24 shrink-0 rounded-lg object-cover"
+                  className="size-24 shrink-0 rounded-xl border border-oat-border bg-oat object-cover sm:size-28"
                 />
               )}
-              <div className="flex min-w-0 flex-1 flex-col">
-                <h2 className="font-semibold">{p.name}</h2>
-                {p.description && <p className="text-sm text-stone-600">{p.description}</p>}
-                <p className="mt-1 font-bold text-emerald-800">{formatRupees(p.price_paise)}</p>
-                <div className="mt-2">
+              <div className="flex min-w-0 flex-1 flex-col justify-between">
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="font-display text-lg font-semibold leading-snug text-ink">{p.name}</h2>
+                    <p className="shrink-0 tabular-nums text-lg font-bold text-forest">
+                      {formatRupees(p.price_paise)}
+                    </p>
+                  </div>
+                  {p.description && (
+                    <p className="mt-1 text-sm leading-relaxed text-ink-muted">{p.description}</p>
+                  )}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-3">
                   {soldOut ? (
-                    <p className="text-sm font-semibold text-stone-600">Out of stock</p>
+                    <span className="inline-flex min-h-9 items-center rounded-full bg-oat px-3 text-sm font-semibold text-ink-muted">
+                      Out of stock
+                    </span>
                   ) : (
                     <>
                       <button
                         type="button"
                         disabled={atLimit}
                         onClick={() => cart.add(p.product_id, 1)}
-                        className="min-h-11 rounded-lg bg-emerald-800 px-4 text-sm font-semibold text-white active:bg-emerald-900 disabled:opacity-50"
+                        className="min-h-11 rounded-xl bg-forest px-4 text-sm font-semibold text-white active:bg-forest-hover disabled:opacity-50"
                       >
                         Add to cart
                       </button>
                       {inCart > 0 && (
-                        <p className="mt-1 text-xs text-stone-600">
+                        <span className="rounded-full bg-sage px-3 py-1 text-xs font-semibold tabular-nums text-forest">
                           {atLimit ? `All ${p.stock} are in your cart` : `${inCart} in your cart`}
-                        </p>
+                        </span>
                       )}
                     </>
                   )}
