@@ -480,11 +480,11 @@ async function adminUpdateUser(ctx: Ctx, req: Request, id: string): Promise<Resp
            encrypted_password = case when $4::text is null then encrypted_password
                                      else extensions.crypt($4, extensions.gen_salt('bf', 10)) end,
            banned_until = case when $5::text is null then banned_until
-                               when $5 = 'none' then null
-                               else now() + ($5 || ' milliseconds')::interval end,
+                               when $5::text = 'none' then null
+                               else now() + make_interval(secs => $5::bigint) end,
            updated_at = now()
          where id = $1`,
-        [id, email, b.email_confirm === true, password, banUntil === null ? null : String(banUntil)],
+        [id, email, b.email_confirm === true, password, banUntil === null ? null : banUntil === 'none' ? 'none' : Math.round(banUntil / 1000).toFixed(0)],
       )
       if (email) {
         await db.query(

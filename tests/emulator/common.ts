@@ -14,6 +14,21 @@ export type Ctx = {
   sessions: SessionStore
 }
 
+// What Supabase's gateway (Kong's cors plugin) sends.
+export const CORS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS,TRACE,CONNECT',
+  'Access-Control-Allow-Credentials': 'true',
+  'Access-Control-Expose-Headers':
+    'Content-Range, Content-Length, Content-Type, Location, X-Supabase-Api-Version, x-sb-error-code',
+  'Access-Control-Max-Age': '3600',
+}
+
+export function withCors(res: Response): Response {
+  for (const [k, v] of Object.entries(CORS)) if (!res.headers.has(k)) res.headers.set(k, v)
+  return res
+}
+
 export function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,

@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import pg from 'pg'
 import { handleAuth, SessionStore } from './auth'
-import { apiKey, type Ctx, json } from './common'
+import { apiKey, CORS, type Ctx, json, withCors } from './common'
 import { handleFunctions } from './functions'
 import { apiKeyClaims, signJwt } from './jwt'
 import { handleRest } from './rest'
@@ -25,21 +25,6 @@ export type Emulator = {
   anonKey: string
   serviceKey: string
   stop(): Promise<void>
-}
-
-// What Supabase's gateway (Kong's cors plugin) sends.
-const CORS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS,TRACE,CONNECT',
-  'Access-Control-Allow-Credentials': 'true',
-  'Access-Control-Expose-Headers':
-    'Content-Range, Content-Length, Content-Type, Location, X-Supabase-Api-Version, x-sb-error-code',
-  'Access-Control-Max-Age': '3600',
-}
-
-function withCors(res: Response): Response {
-  for (const [k, v] of Object.entries(CORS)) if (!res.headers.has(k)) res.headers.set(k, v)
-  return res
 }
 
 function preflight(req: Request): Response {

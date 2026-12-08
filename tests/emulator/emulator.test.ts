@@ -334,6 +334,27 @@ describe('as admin', () => {
     expect(login.error).toMatchObject({ status: 400, code: 'user_banned' })
   })
 
+  it('auth.admin.updateUserById bans for 876000h (about 100 years) and lifts it with none', async () => {
+    const service = createClient(emu.url, emu.serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const ban = await service.auth.admin.updateUserById(SEED.arjun, { ban_duration: '876000h' })
+    expect(ban.error).toBeNull()
+    const until = new Date(ban.data.user!.banned_until!).getTime()
+    const expected = Date.now() + 876000 * 3600 * 1000
+    expect(Math.abs(until - expected)).toBeLessThan(60_000)
+    const login = await client().auth.signInWithPassword({
+      email: usernameToEmail('arjun'),
+      password: SEED_PASSWORD,
+    })
+    expect(login.error).toMatchObject({ status: 400, code: 'user_banned' })
+
+    const lift = await service.auth.admin.updateUserById(SEED.arjun, { ban_duration: 'none' })
+    expect(lift.error).toBeNull()
+    expect(lift.data.user!.banned_until).toBeUndefined()
+    expect((await signedIn('arjun')).auth).toBeDefined()
+  })
+
   it('renames a resident through admin-users; the new username logs in', async () => {
     const admin = await signedIn('admin')
     const { data, error } = await admin.functions.invoke('admin-users', {
@@ -368,6 +389,20 @@ describe('as admin', () => {
       .from('product-photos')
       .upload('1/photo.png', new Blob([bytes], { type: 'image/png' }))
     expect(again.error).toMatchObject({ status: 400, statusCode: '409' })
+  })
+
+  it('refuses an upload key with encoded ../ segments with 400', async () => {
+    const admin = await signedIn('admin')
+    const token = (await admin.auth.getSession()).data.session!.access_token
+    const res = await fetch(`${emu.url}/storage/v1/object/product-photos/x%2F..%2F..%2Fpwn`, {
+      method: 'POST',
+      headers: { apikey: emu.anonKey, authorization: `Bearer ${token}`, 'content-type': 'image/png' },
+      body: new Uint8Array([1, 2, 3]),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ statusCode: '400', code: 'InvalidKey' })
+    const pub = await fetch(`${emu.url}/storage/v1/object/public/product-photos/x%2F..%2F..%2Fpwn`)
+    expect(pub.status).toBe(400)
   })
 
   it('a missing public object is a 400 with statusCode 404', async () => {
@@ -415,6 +450,26 @@ describe('gateway and unsupported syntax', () => {
     expect(res.ok).toBe(true)
     expect(res.headers.get('access-control-allow-origin')).toBe('*')
     expect(res.headers.get('access-control-allow-headers')).toMatch(/apikey/)
+  })
+
+  it('the functions gateway refusals carry CORS headers', async () => {
+    const res = await fetch(`${emu.url}/functions/v1/admin-users`, {
+      method: 'POST',
+      headers: { origin: 'http://localhost:5173', 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(res.status).toBe(401)
+    expect(res.headers.get('access-control-allow-origin')).toBe('*')
+    const bad = await fetch(`${emu.url}/functions/v1/admin-users`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer abc.def.ghi', 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(bad.status).toBe(401)
+    expect(bad.headers.get('access-control-allow-origin')).toBe('*')
+    const missing = await fetch(`${emu.url}/functions/v1/nope`, { method: 'POST' })
+    expect(missing.status).toBe(404)
+    expect(missing.headers.get('access-control-allow-origin')).toBe('*')
   })
 
   it('refuses a request without an apikey with 401', async () => {

@@ -6,7 +6,7 @@
 // paths here as in production.
 import { createClient } from '@supabase/supabase-js'
 import { type AdminUsersDeps, handleAdminUsers } from '../../supabase/functions/admin-users/handler'
-import { bearerToken, type Ctx, json } from './common'
+import { bearerToken, type Ctx, json, withCors } from './common'
 import { verifyJwt } from './jwt'
 
 const noSession = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
@@ -41,15 +41,16 @@ function adminUsersDeps(ctx: Ctx): AdminUsersDeps {
 
 export async function handleFunctions(ctx: Ctx, req: Request, name: string): Promise<Response> {
   if (name !== 'admin-users') {
-    return json(404, { code: 'NOT_FOUND', message: 'Requested function was not found' })
+    return withCors(json(404, { code: 'NOT_FOUND', message: 'Requested function was not found' }))
   }
   // verify_jwt (the default): the gateway checks the JWT before the function
-  // runs. Preflights go through, so the function answers them itself.
+  // runs. Preflights go through, so the function answers them itself; the
+  // gateway's own refusals carry the gateway's CORS headers.
   if (req.method !== 'OPTIONS') {
     const jwt = bearerToken(req)
-    if (!jwt) return json(401, { code: 401, message: 'Missing authorization header' })
+    if (!jwt) return withCors(json(401, { code: 401, message: 'Missing authorization header' }))
     if (!(await verifyJwt(jwt, ctx.jwtSecret)).ok) {
-      return json(401, { code: 401, message: 'Invalid JWT' })
+      return withCors(json(401, { code: 401, message: 'Invalid JWT' }))
     }
   }
   return handleAdminUsers(req, adminUsersDeps(ctx))

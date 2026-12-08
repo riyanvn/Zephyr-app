@@ -9,7 +9,7 @@
 // Errors are Storage's: HTTP 400 for every 4xx (Storage only uses the real
 // status in the body's statusCode), body { statusCode, code, error, message }.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { asService, caller, type Ctx, isPgError, json, requestJwt, withRole } from './common'
 
 class StorageError extends Error {
@@ -49,20 +49,42 @@ function fromPgError(err: { code?: string; message: string }): StorageError {
 }
 
 function splitPath(rest: string): { bucket: string; name: string } {
-  const parts = rest.split('/').map((p) => decodeURIComponent(p))
+  // Decode first, then split: an encoded "%2F.." must not hide a ".." segment.
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(rest)
+  } catch {
+    throw new StorageError(400, 'InvalidKey', 'Invalid Input', `Invalid key: ${rest}`)
+  }
+  const parts = decoded.split('/')
   const bucket = parts.shift() ?? ''
   const name = parts.join('/')
-  if (!bucket || !name || parts.some((p) => p === '' || p === '.' || p === '..')) {
+  if (
+    !bucket ||
+    !name ||
+    [bucket, ...parts].some((p) => p === '' || p === '.' || p === '..' || p.includes('\\') || p.includes('\0'))
+  ) {
     throw new StorageError(400, 'InvalidKey', 'Invalid Input', `Invalid key: ${name}`)
   }
   return { bucket, name }
 }
 
+/** A path under root for bucket/name, refused if it would resolve outside the bucket's folder. */
+function insideBucket(root: string, bucket: string, name: string, suffix = ''): string {
+  const dir = resolve(root, bucket)
+  const file = resolve(dir, name + suffix)
+  if (!file.startsWith(dir + sep)) {
+    throw new StorageError(400, 'InvalidKey', 'Invalid Input', `Invalid key: ${name}`)
+  }
+  return file
+}
+
 type Meta = { contentType: string; cacheControl: string; size: number }
 
-const dataPath = (ctx: Ctx, bucket: string, name: string) => join(ctx.storageDir, 'data', bucket, name)
+const dataPath = (ctx: Ctx, bucket: string, name: string) =>
+  insideBucket(join(ctx.storageDir, 'data'), bucket, name)
 const metaPath = (ctx: Ctx, bucket: string, name: string) =>
-  join(ctx.storageDir, 'meta', bucket, `${name}.json`)
+  insideBucket(join(ctx.storageDir, 'meta'), bucket, name, '.json')
 
 async function readUpload(req: Request): Promise<{ bytes: Uint8Array; meta: Meta }> {
   const type = req.headers.get('content-type') ?? ''
@@ -99,6 +121,7 @@ async function upload(ctx: Ctx, req: Request, rest: string): Promise<Response> {
     throw new StorageError(400, 'InvalidJWT', 'Unauthorized', who.reason === 'expired' ? 'jwt expired' : 'invalid signature')
   }
   const { bucket, name } = splitPath(rest)
+  dataPath(ctx, bucket, name) // refuses a key that would leave the bucket's folder
   const upsert = req.headers.get('x-upsert') === 'true'
   const owner = typeof who.claims.sub === 'string' ? who.claims.sub : null
 
