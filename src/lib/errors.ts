@@ -62,16 +62,17 @@ export function friendlyError(e: unknown): string {
 }
 
 /**
- * Edge Function failures carry the response body as an unread `Response` in `context`.
- * Read it first, then map: `friendlyError(await readFunctionError(error))`.
+ * Like friendlyError, but first reads the body of an Edge Function failure. supabase-js puts the
+ * response in `error.context` as an unread `Response`, so use this for `functions.invoke` errors.
  */
-export async function readFunctionError(e: unknown): Promise<unknown> {
+export async function friendlyErrorAsync(e: unknown): Promise<string> {
   if (isRecord(e) && typeof Response !== 'undefined' && e.context instanceof Response) {
     try {
-      return { message: e.message, context: await e.context.clone().json() }
+      const body: unknown = await e.context.clone().json()
+      return friendlyError({ message: e.message, context: body })
     } catch {
-      return e
+      return friendlyError(e)
     }
   }
-  return e
+  return friendlyError(e)
 }

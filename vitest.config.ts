@@ -2,6 +2,9 @@ import { defineConfig } from 'vitest/config'
 
 // Add further projects to this array in later tasks. db and emulator share
 // the one test database: run them one after the other, never in parallel.
+// supabase.ts reads these at import; unit tests never call the network.
+const env = { VITE_SUPABASE_URL: 'http://127.0.0.1:54321', VITE_SUPABASE_ANON_KEY: 'test-anon-key' }
+
 export default defineConfig({
   test: {
     projects: [
@@ -11,6 +14,7 @@ export default defineConfig({
           include: ['tests/unit/**/*.test.ts'],
           exclude: ['tests/e2e/**'],
           environment: 'node',
+          env,
         },
       },
       {

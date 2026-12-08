@@ -1,3 +1,5 @@
+import { supabase } from './supabase'
+
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/
 
 export function normalizeUsername(raw: string): string {
@@ -33,12 +35,8 @@ export type SignUpInput = {
 
 export const MIN_PASSWORD_LENGTH = 6
 
-// Loaded on demand so the pure helpers above stay importable without Supabase env vars.
-const client = async () => (await import('./supabase')).supabase
-
 /** Throws a Postgrest/Auth error; map it with friendlyError(). */
 export async function signIn(username: string, password: string): Promise<void> {
-  const supabase = await client()
   const { error } = await supabase.auth.signInWithPassword({
     email: usernameToEmail(username),
     password,
@@ -59,7 +57,6 @@ export async function signUp(input: SignUpInput): Promise<void> {
   if (!fullName) throw new Error('invalid_full_name')
   if (!apartment) throw new Error('invalid_apartment')
 
-  const supabase = await client()
   const { data: available, error: checkError } = await supabase.rpc('username_available', {
     p_username: username,
   })

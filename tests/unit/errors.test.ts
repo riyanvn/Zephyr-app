@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { friendlyError } from '../../src/lib/errors'
+import { FunctionsHttpError } from '@supabase/supabase-js'
+import { friendlyError, friendlyErrorAsync } from '../../src/lib/errors'
 
 const GENERIC = 'Something went wrong. Please try again.'
 const SWITCHED_OFF = 'Your account has been switched off. Please contact us.'
@@ -74,5 +75,23 @@ describe('friendlyError', () => {
     expect(friendlyError(undefined)).toBe(GENERIC)
     expect(friendlyError(42)).toBe(GENERIC)
     expect(friendlyError({})).toBe(GENERIC)
+  })
+
+  it('friendlyErrorAsync reads a real FunctionsHttpError response body', async () => {
+    const wrap = (body: string, status = 400) =>
+      new FunctionsHttpError(new Response(body, { status, headers: { 'Content-Type': 'application/json' } }))
+    expect(await friendlyErrorAsync(wrap(JSON.stringify({ error: 'last_admin' })))).toBe(
+      'There must be at least one active admin',
+    )
+    expect(await friendlyErrorAsync(wrap(JSON.stringify({ error: 'cannot_deactivate_self' })))).toBe(
+      'You cannot switch off your own account',
+    )
+    expect(await friendlyErrorAsync(wrap('not json', 500))).toBe(GENERIC)
+    expect(await friendlyErrorAsync(wrap(JSON.stringify({ error: 'mystery' })))).toBe(GENERIC)
+  })
+
+  it('friendlyErrorAsync passes other errors through', async () => {
+    expect(await friendlyErrorAsync({ code: 'invalid_credentials', message: 'x' })).toBe('Wrong username or password')
+    expect(await friendlyErrorAsync(null)).toBe(GENERIC)
   })
 })
