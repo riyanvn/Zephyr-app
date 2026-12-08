@@ -61,6 +61,7 @@ const APP_ERRORS: Record<string, number> = {
   invalid_username: 400,
   username_taken: 409,
   last_admin: 409,
+  cannot_deactivate_self: 409,
 }
 
 class HttpError extends Error {
@@ -121,14 +122,19 @@ async function updateAuth(deps: AdminUsersDeps, userId: string, attrs: AuthUserA
 }
 
 /** Runs an Auth change; if it fails, undoes the profile change and rethrows. */
-async function withUndo(change: () => Promise<void>, undo: () => Promise<unknown>): Promise<void> {
+async function withUndo(
+  change: () => Promise<void>,
+  undo: () => Promise<unknown>,
+  /** What an admin needs to repair it by hand if the undo fails too. */
+  repair: string,
+): Promise<void> {
   try {
     await change()
   } catch (err) {
     try {
       await undo()
     } catch (undoErr) {
-      console.error('admin-users: undo failed; profile and Auth now disagree', undoErr)
+      console.error(`admin-users: undo failed; profile and Auth now disagree. ${repair}`, undoErr)
     }
     throw err
   }
@@ -166,6 +172,9 @@ async function dispatch(jwt: string, body: Body, deps: AdminUsersDeps): Promise<
             p_user_id: userId,
             p_username: before.username,
           }),
+        `set_username user_id=${userId}: profile username is now "${stored}", ` +
+          `Auth email is still "${before.username}${USERNAME_DOMAIN}". ` +
+          `Set the username back to "${before.username}", or retry the change.`,
       )
       return json(200, { username: stored })
     }
@@ -183,6 +192,8 @@ async function dispatch(jwt: string, body: Body, deps: AdminUsersDeps): Promise<
         () => updateAuth(deps, userId, { ban_duration: active ? 'none' : BAN_FOREVER }),
         () =>
           deps.callerRpc(jwt, 'admin_set_active', { p_user_id: userId, p_active: before.active }),
+        `set_active user_id=${userId}: profile active is now ${active}, ` +
+          `Auth ban was not changed (active was ${before.active}).`,
       )
       return json(200, { active })
     }

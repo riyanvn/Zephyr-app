@@ -137,19 +137,30 @@ describe('admin_set_active', () => {
     ).rejects.toMatchObject(p0001('account_inactive'))
   })
 
-  it('refuses to deactivate the only active admin', async () => {
-    await expect(setActive(SEED.admin, false)).rejects.toMatchObject(p0001('last_admin'))
+  it('refuses an admin deactivating themselves with cannot_deactivate_self', async () => {
+    // The only admin: refused before the last_admin count.
+    await expect(setActive(SEED.admin, false)).rejects.toMatchObject(
+      p0001('cannot_deactivate_self'),
+    )
+    // Also refused while another active admin remains.
+    await setRole(SEED.arjun, 'admin')
+    await expect(setActive(SEED.admin, false, SEED.admin)).rejects.toMatchObject(
+      p0001('cannot_deactivate_self'),
+    )
+    expect(await activeAdmins()).toEqual([SEED.admin, SEED.arjun].sort())
+  })
+
+  it('setting oneself active again is still a no-op', async () => {
+    await setActive(SEED.admin, true, SEED.admin)
     expect(await profile(SEED.admin)).toMatchObject({ active: true })
   })
 
-  it('allows deactivating an admin while another active admin remains', async () => {
+  it('allows deactivating another admin while the caller remains an active admin', async () => {
     await setRole(SEED.arjun, 'admin')
-    await setActive(SEED.admin, false, SEED.admin)
+    await setActive(SEED.admin, false, SEED.arjun)
     expect(await activeAdmins()).toEqual([SEED.arjun])
-    // Now arjun is the only active admin.
-    await expect(setActive(SEED.arjun, false, SEED.arjun)).rejects.toMatchObject(
-      p0001('last_admin'),
-    )
+    // last_admin cannot be reached through this function any more: the caller
+    // is always another active admin. The check stays in 0005 as a guard.
   })
 
   it('setting the current state again is a no-op, even for the last admin', async () => {

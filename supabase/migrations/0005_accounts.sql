@@ -18,6 +18,7 @@
 --   username_taken
 --   invalid_flag
 --   profile_not_found
+--   cannot_deactivate_self
 --   last_admin
 --   email_must_match_username   (from the auth.users trigger)
 
@@ -62,7 +63,11 @@ end
 $$;
 
 -- admin_set_active ------------------------------------------------------------
--- Refuses with last_admin if deactivating would leave no active admin.
+-- An admin cannot deactivate themselves (cannot_deactivate_self): the ban
+-- would follow at once, and if it failed the Edge Function could not undo the
+-- change as a caller who is no longer an admin. Since the caller is then
+-- always another active admin, last_admin cannot normally fire here; it stays
+-- as a guard.
 create function public.admin_set_active(p_user_id uuid, p_active boolean) returns void
 language plpgsql security definer
 set search_path = ''
@@ -76,6 +81,9 @@ begin
   end if;
   if p_active is null then
     raise exception using errcode = 'P0001', message = 'invalid_flag';
+  end if;
+  if not p_active and p_user_id = (select auth.uid()) then
+    raise exception using errcode = 'P0001', message = 'cannot_deactivate_self';
   end if;
 
   if not p_active then

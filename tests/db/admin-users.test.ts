@@ -6,7 +6,7 @@
 //                              auth.admin.updateUserById does.
 // Real GoTrue login is checked later against the emulator (Task 6b); here
 // checkPassword() stands in for it.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   type AdminUsersDeps,
   type AuthUserAttrs,
@@ -278,6 +278,39 @@ describe('set_username', () => {
     expect((await authUser(SEED.meera)).email).toBe('meera@residents.invalid')
     expect(await checkPassword('meera@residents.invalid', SEED_PASSWORD)).toBe(SEED.meera)
   })
+  it('logs the user id and both usernames when the undo fails too', async () => {
+    failAuth = true
+    const failingUndo: AdminUsersDeps = {
+      ...deps,
+      async callerRpc(jwt, fn, args) {
+        // The undo is the admin_set_username call made after the Auth update.
+        if (fn === 'admin_set_username' && authUpdates.length > 0) throw new Error('db is down')
+        return deps.callerRpc(jwt, fn, args)
+      },
+    }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await handleAdminUsers(
+        request(tokenFor(SEED.admin), {
+          action: 'set_username',
+          user_id: SEED.meera,
+          username: 'Meera_S',
+        }),
+        failingUndo,
+      )
+      expect(res.status).toBe(500)
+      const undoLog = log.mock.calls.map((c) => c.map(String).join(' ')).find((l) => /undo failed/.test(l))
+      expect(undoLog).toBeDefined()
+      expect(undoLog).toContain(SEED.meera)
+      expect(undoLog).toContain('meera_s')
+      expect(undoLog).toMatch(/\bmeera\b/)
+    } finally {
+      log.mockRestore()
+    }
+    // The profile is left on the new name with the old email: what the log is for.
+    expect(await profile(SEED.meera)).toMatchObject({ username: 'meera_s' })
+    expect((await authUser(SEED.meera)).email).toBe('meera@residents.invalid')
+  })
 })
 
 describe('set_password', () => {
@@ -346,10 +379,10 @@ describe('set_active', () => {
     await placeOrder(SEED.arjun)
   })
 
-  it('refuses to deactivate the last active admin with 409 last_admin', async () => {
+  it('refuses an admin deactivating themselves with 409 cannot_deactivate_self', async () => {
     expect(
       await asAdmin({ action: 'set_active', user_id: SEED.admin, active: false }),
-    ).toMatchObject({ status: 409, body: { error: 'last_admin' } })
+    ).toMatchObject({ status: 409, body: { error: 'cannot_deactivate_self' } })
     expect(await profile(SEED.admin)).toMatchObject({ active: true })
     expect((await authUser(SEED.admin)).banned_until).toBeNull()
     expect(authUpdates).toEqual([])
