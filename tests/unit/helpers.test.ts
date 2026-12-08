@@ -1,7 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { isValidUsername, normalizeUsername, usernameToEmail } from '../../src/lib/auth'
+import { isPasswordTooLong, isValidUsername, normalizeUsername, usernameToEmail } from '../../src/lib/auth'
 import { formatIST, formatRupees } from '../../src/lib/format'
-import { compareApartments } from '../../src/lib/apartments'
+import { compareApartments, normalizeApartment } from '../../src/lib/apartments'
+
+describe('normalizeApartment (same rule as public.normalize_apartment)', () => {
+  it('uppercases and strips spaces and hyphens', () => {
+    expect(normalizeApartment(' 2-b ')).toBe('2B')
+    expect(normalizeApartment('7 c')).toBe('7C')
+    expect(normalizeApartment('a\t- 1')).toBe('A1')
+  })
+  it('leaves nothing of an apartment made only of spaces and hyphens', () => {
+    expect(normalizeApartment('-')).toBe('')
+    expect(normalizeApartment(' - - ')).toBe('')
+  })
+})
+
+describe('isPasswordTooLong (bcrypt and GoTrue stop at 72 bytes)', () => {
+  it('counts UTF-8 bytes, not characters', () => {
+    expect(isPasswordTooLong('a'.repeat(72))).toBe(false)
+    expect(isPasswordTooLong('a'.repeat(73))).toBe(true)
+    expect(isPasswordTooLong('é'.repeat(36))).toBe(false)
+    expect(isPasswordTooLong('é'.repeat(37))).toBe(true)
+  })
+})
 
 describe('username helpers', () => {
   it('normalizes by trimming and lowercasing', () => {

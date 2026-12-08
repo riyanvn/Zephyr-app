@@ -9,7 +9,9 @@ const PROFILE_COLUMNS = 'id, username, full_name, apartment, role, active'
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [sessionReady, setSessionReady] = useState(false)
-  const [loaded, setLoaded] = useState<{ userId: string; profile: Profile | null } | null>(null)
+  // attempt goes up on Retry, so the profile is fetched again (the spinner shows meanwhile).
+  const [attempt, setAttempt] = useState(0)
+  const [loaded, setLoaded] = useState<{ userId: string; attempt: number; profile: Profile | null } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -32,22 +34,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!userId) return
     let cancelled = false
+    // A failed or unreadable fetch leaves the profile null, which RequireRole shows with a Retry button.
+    const done = (profile: Profile | null) => {
+      if (!cancelled) setLoaded({ userId, attempt, profile })
+    }
     void supabase
       .from('profiles')
       .select(PROFILE_COLUMNS)
       .eq('id', userId)
-      .then(({ data }) => {
-        if (cancelled) return
-        const row = (data as Profile[] | null)?.[0] ?? null
-        setLoaded({ userId, profile: row })
-      })
+      .then(
+        ({ data }) => done((data as Profile[] | null)?.[0] ?? null),
+        () => done(null),
+      )
     return () => {
       cancelled = true
     }
-  }, [userId])
+  }, [userId, attempt])
 
-  const profile = userId && loaded?.userId === userId ? loaded.profile : null
-  const loading = !sessionReady || (userId !== null && loaded?.userId !== userId)
+  const current = userId !== null && loaded?.userId === userId && loaded.attempt === attempt
+  const profile = current ? loaded.profile : null
+  const loading = !sessionReady || (userId !== null && !current)
 
   const value = useMemo<AuthState>(
     () => ({
@@ -57,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         await supabase.auth.signOut()
       },
+      retryProfile: () => setAttempt((a) => a + 1),
     }),
     [session, profile, loading],
   )

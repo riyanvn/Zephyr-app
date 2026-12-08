@@ -1,6 +1,6 @@
 import { groupByProduct, type OrderStatus } from '../../lib/grouping'
 import { useAdminData } from './adminContext'
-import { STATUS_LABEL, STATUS_STYLE } from './statusStyle'
+import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 
 export default function ByProductPage() {
   const { orders } = useAdminData()

@@ -49,6 +49,21 @@ test('sign up validates before calling the server', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Username must be 3 to 20')
   await signUp(page, { username: `ok_${suffix()}`, password: '123', name: 'X', apartment: '1A' })
   await expect(page.getByRole('alert')).toContainText('at least 6 characters')
+  // The server strips spaces and hyphens, so "-" is no apartment at all.
+  await signUp(page, { username: `ok_${suffix()}`, password: 'secret-123', name: 'X', apartment: ' - ' })
+  await expect(page.getByRole('alert')).toHaveText('Please enter your apartment')
+})
+
+test('if the account cannot be loaded, Retry loads it', async ({ page }) => {
+  await logIn(page, 'meera', 'test-pass-1')
+  await expect(page.getByRole('heading', { name: 'Products' })).toBeVisible()
+  let failing = true
+  await page.route(/\/rest\/v1\/profiles\?/, (route) => (failing ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }) : route.continue()))
+  await page.reload()
+  await expect(page.getByRole('alert')).toHaveText('We could not load your account. Please try again.')
+  failing = false
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('heading', { name: 'Products' })).toBeVisible()
 })
 
 test('resident visiting /admin is sent to /', async ({ page }) => {

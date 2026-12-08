@@ -16,6 +16,7 @@ const MESSAGES: Record<string, string> = {
   user_already_exists: 'That username is taken',
   invalid_username: 'Username must be 3 to 20 letters, numbers or underscores',
   password_too_short: 'Password must be at least 6 characters',
+  password_too_long: 'Password is too long. Use at most 72 characters.',
   weak_password: 'Password must be at least 6 characters',
   invalid_full_name: 'Please enter your name',
   invalid_apartment: 'Please enter your apartment',

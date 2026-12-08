@@ -36,7 +36,7 @@ This function lets the admin set a resident's username and password.
 
 ### 1.4 Make the first admin
 
-1. Open the app (after step 1.5 below) and sign up with your own username like any resident.
+1. Open the app (after step 1.5 below) and sign up with your own username like any resident. This is also go-live check 1 (section 7): if the sign-up fails, fix that before anyone else signs up.
 2. In the Supabase dashboard open **SQL Editor** and run this, with your own username:
 
 ```sql
@@ -132,9 +132,21 @@ The tests need Postgres running locally on port 54322 (see `docs/superpowers/pla
 
 The tests run against a local imitation of Supabase. These things could only be checked on the real one. Do them once after setup, with a throwaway resident.
 
-1. Sign up and log in with a username. A bad sign-up (taken username, bad apartment) should show a plain error, not a crash. Supabase may say "Database error" for these.
+1. **Do this one first, before any resident signs up.** Sign up and log in with a username. Your own sign-up in step 1.4 is the first chance, so check it there, and do not share the address until it works. A bad sign-up (taken username, bad apartment) should show a plain error, not a crash. Supabase may say "Database error" for these.
+
+   Why first: every login uses a hidden email made from the username, like `meera@residents.invalid`. If Supabase refuses that address, nobody can sign up. If you only find out after residents have joined, changing the ending means moving every resident's login email to the new one.
+
+   If Supabase refuses it, change `@residents.invalid` to an ending it accepts, all in one commit, before launch. It appears in these places:
+   - `src/lib/auth.ts`, in `usernameToEmail`;
+   - `supabase/migrations/0001_profiles.sql`, in the sign-up trigger `handle_new_user`;
+   - `supabase/migrations/0005_accounts.sql`, in `enforce_email_matches_username` (the trigger that keeps the login email in step with the username when `admin_set_username` changes it);
+   - `supabase/functions/admin-users/handler.ts`, in `USERNAME_DOMAIN`.
+
+   The test data (`supabase/seed.sql`) and the tests use it too, so search the whole project for `residents.invalid`. The two triggers already exist in your database after `db push`, and editing an old migration does not run it again. So put the two changed functions (`create or replace function ...`) in a new migration file and run `npx supabase db push --remote` again. Then deploy the admin function again (step 1.3), and delete the test accounts made with the old ending in **Authentication**, **Users**.
 2. Change a resident's username from the admin screen, then log in with the new name. This checks the trigger on `auth.users`.
 3. Admin function, end to end: change a username, set a password, switch a resident off, switch them on. Each should work and the resident should be able to log in only when switched on.
+
+   Newer Supabase projects call their keys **Publishable** and **Secret** instead of `anon` and `service_role`, and may sign logins with asymmetric JWT keys. If the admin screens get a 401 error from `admin-users`, compare the key names in **Project Settings**, **API Keys** with the three listed in step 1.3, and check the function's JWT verification setting in **Edge Functions**, `admin-users`, **Details**.
 4. Upload a product photo as admin. It should show up in the shop for a logged-out visitor, and a resident should not be able to list the photo folder.
 5. Order more than the stock. The app should say there is not enough stock. Try to delete a product that has orders. It should refuse.
 6. Upload a photo taken on an iPhone (HEIC) and check it displays.

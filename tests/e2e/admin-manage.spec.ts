@@ -275,6 +275,17 @@ test('residents: edit details, password, username, deactivate, admin role, order
   await pw.fill('abc')
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(page.getByRole('alert')).toContainText('at least 6')
+  // 37 characters but 74 bytes: over the bcrypt limit, refused before anything is sent.
+  let functionCalls = 0
+  await page.route('**/functions/v1/admin-users', (route) => {
+    functionCalls++
+    return route.continue()
+  })
+  await pw.fill('é'.repeat(37))
+  await page.getByRole('button', { name: 'Set password' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Password is too long. Use at most 72 characters.')
+  expect(functionCalls).toBe(0)
+  await page.unroute('**/functions/v1/admin-users')
   await pw.fill('fresh-pass-9')
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Password updated' })).toHaveText(
@@ -415,4 +426,27 @@ test('product form: saving an edit keeps orders placed while the form was open',
   await page.getByRole('button', { name: 'Save product' }).click()
   await expect(productRow(page, renamed).getByRole('textbox', { name: `Stock of ${renamed}` })).toHaveValue('20')
   expect(await stockNow()).toBe(20)
+})
+
+test('resident detail: a change that worked is not reported as failed when the refresh after it fails', async ({ page }) => {
+  const tag = `F${rand()}`
+  const r = await newResident(tag, 'Refresh', '6E')
+  await adminPage(page)
+  await page.goto('/admin/residents')
+  await page.getByLabel('Search residents', { exact: true }).fill(tag)
+  await page.getByTestId('admin-resident').filter({ hasText: r.fullName }).click()
+  await expect(page.getByRole('heading', { name: r.fullName })).toBeVisible()
+
+  // From now on reading the profile fails (a 500, which supabase-js does not retry); the save itself (an rpc) still works.
+  await page.route(/\/rest\/v1\/profiles\?/, (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }),
+  )
+  await page.getByLabel('Apartment', { exact: true }).fill('6F')
+  await page.getByRole('button', { name: 'Save details' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Details saved' })).toHaveText(
+    'Details saved. Could not refresh this page, so reload it to see the latest.',
+  )
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  const { data } = await admin.from('profiles').select('apartment').eq('username', r.username)
+  expect((data as { apartment: string }[])[0].apartment).toBe('6F')
 })

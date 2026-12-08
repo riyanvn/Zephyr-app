@@ -144,139 +144,139 @@ export default function AdminLayout() {
       {!ordersView ? (
         <Outlet />
       ) : (
-      <>
-      <div className="mb-3 space-y-2">
-        <div className="flex gap-2">
-          <input
-            type="search"
-            aria-label="Search name or username"
-            placeholder="Search name or username"
-            value={filters.search}
-            onChange={(e) => set('search', e.target.value)}
-            className={`${control} min-w-0 flex-1`}
-          />
-          <button
-            type="button"
-            aria-expanded={panelOpen}
-            aria-controls="admin-filters"
-            onClick={() => setPanelOpen((o) => !o)}
-            className="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 active:bg-stone-100"
-          >
-            {activeCount > 0 ? `Filters (${activeCount})` : 'Filters'}
-          </button>
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={() => void reload()}
-            className="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 active:bg-stone-100 disabled:opacity-60"
-          >
-            {refreshing ? 'Refreshing...' : 'Refresh'}
-          </button>
-        </div>
-
-        {panelOpen && (
-          <div id="admin-filters" className="grid grid-cols-2 gap-3 rounded-xl bg-white p-3 ring-1 ring-stone-200">
-            {isList && (
-              <label className="block">
-                <span className="mb-1 block text-xs font-medium text-stone-700">Status</span>
-                <select value={filters.status} onChange={(e) => set('status', e.target.value)} className={control}>
-                  <option value="">All</option>
-                  <option value="pending">Pending</option>
-                  <option value="completed">Completed</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </label>
-            )}
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-stone-700">Paid</span>
-              <select
-                value={filters.paid}
-                onChange={(e) => set('paid', e.target.value as Filters['paid'])}
-                className={control}
+        <>
+          <div className="mb-3 space-y-2">
+            <div className="flex gap-2">
+              <input
+                type="search"
+                aria-label="Search name or username"
+                placeholder="Search name or username"
+                value={filters.search}
+                onChange={(e) => set('search', e.target.value)}
+                className={`${control} min-w-0 flex-1`}
+              />
+              <button
+                type="button"
+                aria-expanded={panelOpen}
+                aria-controls="admin-filters"
+                onClick={() => setPanelOpen((o) => !o)}
+                className="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 active:bg-stone-100"
               >
-                <option value="">All</option>
-                <option value="yes">Paid</option>
-                <option value="no">Not paid</option>
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-stone-700">Apartment</span>
-              <select value={filters.apartment} onChange={(e) => set('apartment', e.target.value)} className={control}>
-                <option value="">All</option>
-                {apartments.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-stone-700">Resident</span>
-              <select value={filters.customerId} onChange={(e) => set('customerId', e.target.value)} className={control}>
-                <option value="">All</option>
-                {residents.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-stone-700">From date</span>
-              <input type="date" value={filters.from} onChange={(e) => set('from', e.target.value)} className={control} />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-stone-700">To date</span>
-              <input type="date" value={filters.to} onChange={(e) => set('to', e.target.value)} className={control} />
-            </label>
-            {from && to && from > to && (
-              <p role="status" className="col-span-2 text-sm font-medium text-red-800">
-                The From date is after the To date, so no orders can match.
-              </p>
+                {activeCount > 0 ? `Filters (${activeCount})` : 'Filters'}
+              </button>
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={() => void reload()}
+                className="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 active:bg-stone-100 disabled:opacity-60"
+              >
+                {refreshing ? 'Refreshing...' : 'Refresh'}
+              </button>
+            </div>
+
+            {panelOpen && (
+              <div id="admin-filters" className="grid grid-cols-2 gap-3 rounded-xl bg-white p-3 ring-1 ring-stone-200">
+                {isList && (
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-stone-700">Status</span>
+                    <select value={filters.status} onChange={(e) => set('status', e.target.value)} className={control}>
+                      <option value="">All</option>
+                      <option value="pending">Pending</option>
+                      <option value="completed">Completed</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                  </label>
+                )}
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-stone-700">Paid</span>
+                  <select
+                    value={filters.paid}
+                    onChange={(e) => set('paid', e.target.value as Filters['paid'])}
+                    className={control}
+                  >
+                    <option value="">All</option>
+                    <option value="yes">Paid</option>
+                    <option value="no">Not paid</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-stone-700">Apartment</span>
+                  <select value={filters.apartment} onChange={(e) => set('apartment', e.target.value)} className={control}>
+                    <option value="">All</option>
+                    {apartments.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-stone-700">Resident</span>
+                  <select value={filters.customerId} onChange={(e) => set('customerId', e.target.value)} className={control}>
+                    <option value="">All</option>
+                    {residents.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-stone-700">From date</span>
+                  <input type="date" value={filters.from} onChange={(e) => set('from', e.target.value)} className={control} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-stone-700">To date</span>
+                  <input type="date" value={filters.to} onChange={(e) => set('to', e.target.value)} className={control} />
+                </label>
+                {from && to && from > to && (
+                  <p role="status" className="col-span-2 text-sm font-medium text-red-800">
+                    The From date is after the To date, so no orders can match.
+                  </p>
+                )}
+                {isList && (
+                  <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      checked={filters.refundDue}
+                      onChange={(e) => set('refundDue', e.target.checked)}
+                      className="size-5"
+                    />
+                    Refund due only
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setFilters((f) => ({ ...EMPTY, search: f.search }))}
+                  className="col-span-2 min-h-11 rounded-lg border border-stone-300 text-sm font-semibold active:bg-stone-100"
+                >
+                  Clear filters
+                </button>
+              </div>
             )}
-            {isList && (
-              <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-medium">
+
+            {!isList && (
+              <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
                 <input
                   type="checkbox"
-                  checked={filters.refundDue}
-                  onChange={(e) => set('refundDue', e.target.checked)}
+                  checked={includeAll}
+                  onChange={(e) => setIncludeAll(e.target.checked)}
                   className="size-5"
                 />
-                Refund due only
+                Include completed and cancelled
               </label>
             )}
-            <button
-              type="button"
-              onClick={() => setFilters((f) => ({ ...EMPTY, search: f.search }))}
-              className="col-span-2 min-h-11 rounded-lg border border-stone-300 text-sm font-semibold active:bg-stone-100"
-            >
-              Clear filters
-            </button>
+            <ErrorNote message={error} />
           </div>
-        )}
 
-        {!isList && (
-          <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={includeAll}
-              onChange={(e) => setIncludeAll(e.target.checked)}
-              className="size-5"
-            />
-            Include completed and cancelled
-          </label>
-        )}
-        <ErrorNote message={error} />
-      </div>
-
-      {all === null && !error ? (
-        <p className="text-stone-500">Loading...</p>
-      ) : (
-        <AdminContext.Provider value={{ orders, reload }}>
-          <Outlet />
-        </AdminContext.Provider>
-      )}
-      </>
+          {all === null && !error ? (
+            <p className="text-stone-500">Loading...</p>
+          ) : (
+            <AdminContext.Provider value={{ orders, reload }}>
+              <Outlet />
+            </AdminContext.Provider>
+          )}
+        </>
       )}
     </Layout>
   )

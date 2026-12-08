@@ -11,7 +11,7 @@ export function Spinner({ label = 'Loading' }: { label?: string }) {
   )
 }
 
-/** Shell for signed-in pages: app name, who is logged in, log out. Reused by later tasks. */
+/** Shell for signed-in pages: app name, who is logged in, log out. */
 export function Layout({ children }: { children: ReactNode }) {
   const { profile, signOut } = useAuth()
   return (

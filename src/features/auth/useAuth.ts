@@ -7,6 +7,8 @@ export type AuthState = {
   profile: Profile | null
   loading: boolean
   signOut: () => Promise<void>
+  /** Fetches the profile again after it could not be loaded. */
+  retryProfile: () => void
 }
 
 export const AuthContext = createContext<AuthState | null>(null)

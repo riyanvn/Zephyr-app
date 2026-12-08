@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { ErrorNote, Layout } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
 import { formatIST, formatRupees } from '../../lib/format'
+import type { OrderStatus } from '../../lib/grouping'
+import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 import { supabase } from '../../lib/supabase'
 import { ShopNav } from '../shop/ShopNav'
-
-type OrderStatus = 'pending' | 'completed' | 'cancelled'
 
 type MyOrder = {
   id: number
@@ -14,18 +14,6 @@ type MyOrder = {
   created_at: string
   can_cancel: boolean
   items: { product_name: string; unit_price_paise: number; quantity: number }[]
-}
-
-const STATUS_LABEL: Record<OrderStatus, string> = {
-  pending: 'Pending',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-}
-
-const STATUS_STYLE: Record<OrderStatus, string> = {
-  pending: 'bg-amber-100 text-amber-900',
-  completed: 'bg-emerald-100 text-emerald-900',
-  cancelled: 'bg-stone-200 text-stone-700',
 }
 
 export default function MyOrdersPage() {

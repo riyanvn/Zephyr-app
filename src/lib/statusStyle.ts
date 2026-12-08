@@ -1,4 +1,4 @@
-import type { OrderStatus } from '../../lib/grouping'
+import type { OrderStatus } from './grouping'
 
 export const STATUS_STYLE: Record<OrderStatus, string> = {
   pending: 'bg-amber-100 text-amber-900',

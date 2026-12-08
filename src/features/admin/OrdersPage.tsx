@@ -5,7 +5,7 @@ import { formatIST, formatRupees } from '../../lib/format'
 import type { AdminOrder, OrderStatus } from '../../lib/grouping'
 import { setOrderPaid, setOrderRefunded, setOrderStatus } from './adminApi'
 import { useAdminData } from './adminContext'
-import { STATUS_LABEL, STATUS_STYLE } from './statusStyle'
+import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 
 function OrderCard({ order: o }: { order: AdminOrder }) {
   const { reload } = useAdminData()

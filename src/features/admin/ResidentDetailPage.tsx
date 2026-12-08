@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ErrorNote } from '../../components/Layout'
-import type { Profile } from '../../lib/auth'
+import { isPasswordTooLong, type Profile } from '../../lib/auth'
 import { friendlyError } from '../../lib/errors'
 import { formatIST, formatRupees } from '../../lib/format'
 import type { AdminOrder } from '../../lib/grouping'
@@ -18,7 +18,7 @@ import {
 } from './adminApi'
 import { buttonClass, FieldBox, inputClass, primaryClass } from './fields'
 import { StatusBadges } from './ResidentsPage'
-import { STATUS_LABEL, STATUS_STYLE } from './statusStyle'
+import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 
 type Msg = { section: string; error?: string; notice?: string }
 
@@ -71,17 +71,27 @@ export default function ResidentDetailPage() {
     )
   }, [id, show])
 
-  /** Runs one change, then reloads the profile so the screen shows what the server stored. */
+  /**
+   * Runs one change, then reloads the profile so the screen shows what the server stored.
+   * If only the reload fails, the change still counts as done, with a note to reload.
+   */
   async function run(section: string, action: () => Promise<void>, notice?: string, after?: () => void) {
     setBusy(true)
     setMsg(null)
     try {
       await action()
-      show(await fetchResident(id))
-      after?.()
-      setMsg({ section, notice })
     } catch (e) {
       setMsg({ section, error: shownError(e) })
+      setBusy(false)
+      return
+    }
+    after?.()
+    try {
+      show(await fetchResident(id))
+      setMsg({ section, notice })
+    } catch {
+      const stale = 'Could not refresh this page, so reload it to see the latest.'
+      setMsg({ section, notice: notice ? `${notice.replace(/\.?$/, '.')} ${stale}` : stale })
     }
     setBusy(false)
   }
@@ -153,6 +163,7 @@ export default function ResidentDetailPage() {
         <form
           onSubmit={submit(() => {
             if (password.length < 6) return setMsg({ section: 'password', error: friendlyError(new Error('password_too_short')) })
+            if (isPasswordTooLong(password)) return setMsg({ section: 'password', error: friendlyError(new Error('password_too_long')) })
             void run(
               'password',
               () => setPassword(resident.id, password),
