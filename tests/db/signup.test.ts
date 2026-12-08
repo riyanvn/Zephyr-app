@@ -28,7 +28,9 @@ describe('sign-up contract', () => {
 
   it('refuses a second sign-up as "Zara"', async () => {
     await signUp('zara', 'pass-123', 'Zara K', '7 c')
-    await expect(signUp('Zara', 'pass-456', 'Zara Two', '8A')).rejects.toThrow()
+    await expect(signUp('Zara', 'pass-456', 'Zara Two', '8A')).rejects.toThrow(
+      /users_email_key|username_taken|duplicate/,
+    )
   })
 
   it('lets the seed users log in with the seed password', async () => {
