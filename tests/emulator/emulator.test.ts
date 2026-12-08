@@ -2,11 +2,12 @@
 // exactly as the app will drive real Supabase. Every assertion here is about
 // what real Supabase answers (status, error code, shape), so the browser tests
 // built on the emulator do not pass against something more permissive.
+import { readFileSync } from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { usernameToEmail } from '../../src/lib/auth'
-import { DATABASE_URL, resetDb, SEED, SEED_PASSWORD, SEED_PRODUCTS } from '../db/helpers'
-import { startEmulator } from './server'
+import { asAdminDb, DATABASE_URL, resetDb, SEED, SEED_PASSWORD, SEED_PRODUCTS } from '../db/helpers'
+import { DEFAULT_MAX_ROWS, startEmulator } from './server'
 
 const JWT_SECRET = 'emulator-test-secret-at-least-32-characters-long'
 
@@ -503,5 +504,66 @@ describe('gateway and unsupported syntax', () => {
     expect(t).toMatchObject({ status: 404, error: { code: 'PGRST205' } })
     const f = await anon.rpc('nope', { a: 1 })
     expect(f).toMatchObject({ status: 404, error: { code: 'PGRST202' } })
+  })
+})
+
+describe('max_rows', () => {
+  // Hosted PostgREST cuts every table read and every set-returning rpc to
+  // max_rows rows, without an error. A function returning one jsonb value is
+  // a single row, so it is never cut.
+  let capped: Awaited<ReturnType<typeof startEmulator>>
+
+  beforeAll(async () => {
+    capped = await startEmulator({ port: 0, databaseUrl: DATABASE_URL, jwtSecret: JWT_SECRET, maxRows: 2 })
+  })
+
+  afterAll(async () => {
+    await capped?.stop()
+  })
+
+  async function onCapped(username: string): Promise<SupabaseClient> {
+    const c = createClient(capped.url, capped.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    })
+    const { error } = await c.auth.signInWithPassword({ email: usernameToEmail(username), password: SEED_PASSWORD })
+    if (error) throw error
+    return c
+  }
+
+  it('cuts a table select and a set-returning rpc to max_rows, but not a jsonb rpc', async () => {
+    const admin = await onCapped('admin')
+    const products = await admin.from('products').select('id').order('id')
+    expect(products.error).toBeNull()
+    expect(products.data).toEqual([{ id: 1 }, { id: 2 }])
+
+    const meera = await onCapped('meera')
+    for (let i = 0; i < 3; i++) {
+      const placed = await meera.rpc('place_order', { p_items: [{ product_id: SEED_PRODUCTS.pickle, quantity: 1 }] })
+      expect(placed.error).toBeNull()
+    }
+    const mine = await meera.rpc('my_orders')
+    expect(mine.error).toBeNull()
+    expect(mine.data).toHaveLength(2)
+
+    const all = await admin.rpc('admin_orders')
+    expect(all.error).toBeNull()
+    expect(all.data).toHaveLength(3)
+  })
+
+  it('defaults to the max_rows in supabase/config.jsonc', async () => {
+    const config = readFileSync(new URL('../../supabase/config.jsonc', import.meta.url), 'utf8')
+    expect(Number(/"max_rows":\s*(\d+)/.exec(config)?.[1])).toBe(DEFAULT_MAX_ROWS)
+    expect(DEFAULT_MAX_ROWS).toBe(1000)
+
+    await asAdminDb((db) =>
+      db.query(
+        `insert into public.products (name, price_paise, stock, shown)
+         select 'Bulk ' || g, 100, 1, true from generate_series(1, 1001) g`,
+      ),
+    )
+    const admin = await signedIn('admin')
+    const { data, error } = await admin.from('products').select('id')
+    expect(error).toBeNull()
+    expect(data).toHaveLength(DEFAULT_MAX_ROWS)
   })
 })

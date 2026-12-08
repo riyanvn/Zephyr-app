@@ -7,6 +7,8 @@
 // Queries are built the way PostgREST builds them (json_to_record(set) for
 // bodies, RETURNING 1 when nothing is selected, read-only transactions for
 // GET and for stable functions), so RLS, grants and errors behave the same.
+// Like PostgREST with max_rows set, table reads and set-returning functions
+// answer at most ctx.maxRows rows, silently.
 // Everything else answers 501.
 import type pg from 'pg'
 import { caller, type Ctx, ident, isPgError, json, requestJwt, withRole } from './common'
@@ -348,7 +350,8 @@ async function handleTable(ctx: Ctx, req: Request, who: Who, table: string): Pro
       const sql =
         `select ${selectList(table, q.select)} from ${T(table)}` +
         whereClause(table, q, params) +
-        orderClause(table, q)
+        orderClause(table, q) +
+        ` limit ${ctx.maxRows}`
       const { body, count } = await withRole(ctx, who, { readOnly: true, method: 'GET', path }, (db) =>
         runWrapped(db, sql, params),
       )
@@ -458,9 +461,10 @@ async function handleRpc(ctx: Ctx, req: Request, who: Who, fn: string): Promise<
     ? fromJsonBody(routine.args, false, '$1') + ', lateral '
     : 'from '
   const params = routine.args.length ? [JSON.stringify(payload)] : []
+  const limit = routine.returnsSet ? ` limit ${ctx.maxRows}` : ''
   const source = routine.returnsScalar
-    ? `select pgrst_call.pgrst_scalar ${from}(select ${call} pgrst_scalar) pgrst_call`
-    : `select pgrst_call.* ${from}${call} pgrst_call`
+    ? `select pgrst_call.pgrst_scalar ${from}(select ${call} pgrst_scalar) pgrst_call${limit}`
+    : `select pgrst_call.* ${from}${call} pgrst_call${limit}`
   const agg = routine.returnsScalar
     ? routine.returnsSet
       ? `coalesce(json_agg(_postgrest_t.pgrst_scalar), '[]')`

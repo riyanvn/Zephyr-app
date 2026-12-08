@@ -4,7 +4,12 @@ import type { AdminOrder, OrderStatus } from '../../lib/grouping'
 import { supabase } from '../../lib/supabase'
 import type { Product } from '../shop/products'
 
-/** Each function throws the Supabase error, so callers can show friendlyError(e). */
+// Each function throws the Supabase error, so callers can show friendlyError(e).
+
+/**
+ * Every order in the range, newest first. admin_orders returns one jsonb array rather than rows,
+ * because the Data API cuts row sets at max_rows (1000) without telling us.
+ */
 export async function fetchAdminOrders(from: string | null, to: string | null): Promise<AdminOrder[]> {
   const args: { p_from?: string; p_to?: string } = {}
   if (from) args.p_from = from

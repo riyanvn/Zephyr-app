@@ -52,9 +52,14 @@ async function orderState(id: number) {
   return rows[0]
 }
 
-async function adminOrders(from?: string | null, to?: string | null) {
-  const { rows } = await call('admin_orders', [from ?? null, to ?? null])
-  return rows.map((r) => ({ ...r, id: Number(r.id) }))
+/** admin_orders returns one jsonb array (a scalar, so PostgREST's max_rows cannot cut it short). */
+async function adminOrders(from?: string | null, to?: string | null): Promise<(Record<string, unknown> & { id: number })[]> {
+  const { rows } = await asUser(SEED.admin, (db) =>
+    db.query('select public.admin_orders($1, $2) as orders', [from ?? null, to ?? null]),
+  )
+  expect(rows).toHaveLength(1)
+  expect(Array.isArray(rows[0].orders)).toBe(true)
+  return (rows[0].orders as Record<string, unknown>[]).map((r) => ({ ...r, id: Number(r.id) }))
 }
 
 async function profile(id: string) {
@@ -411,6 +416,20 @@ describe('admin_orders', () => {
         { product_id: chutney, product_name: 'Coconut Chutney', unit_price_paise: 9050, quantity: 1 },
       ],
     })
+  })
+
+  it('is one jsonb value, not a set of rows, so PostgREST max_rows does not apply', async () => {
+    const { rows } = await asAdminDb((db) =>
+      db.query(
+        `select p.proretset, format_type(p.prorettype, null) as rettype, p.prosecdef, p.proconfig
+           from pg_proc p where p.oid = 'public.admin_orders(timestamptz, timestamptz)'::regprocedure`,
+      ),
+    )
+    expect(rows[0]).toEqual({ proretset: false, rettype: 'jsonb', prosecdef: true, proconfig: ['search_path=""'] })
+  })
+
+  it('returns an empty array when there are no orders', async () => {
+    expect(await adminOrders()).toEqual([])
   })
 
   it('includes orders of deactivated residents', async () => {

@@ -12,6 +12,8 @@ export type Ctx = {
   serviceKey: string
   storageDir: string
   sessions: SessionStore
+  /** PostgREST's max_rows: the most rows a table read or set-returning rpc answers with. */
+  maxRows: number
 }
 
 // What Supabase's gateway (Kong's cors plugin) sends.

@@ -18,7 +18,10 @@ import { apiKeyClaims, signJwt } from './jwt'
 import { handleRest } from './rest'
 import { handleStorage, isPublicStoragePath } from './storage'
 
-export type EmulatorOptions = { port: number; databaseUrl: string; jwtSecret: string }
+/** The api.max_rows in supabase/config.jsonc, which hosted Supabase also uses. */
+export const DEFAULT_MAX_ROWS = 1000
+
+export type EmulatorOptions = { port: number; databaseUrl: string; jwtSecret: string; maxRows?: number }
 
 export type Emulator = {
   url: string
@@ -100,6 +103,7 @@ export async function startEmulator(opts: EmulatorOptions): Promise<Emulator> {
     serviceKey,
     storageDir,
     sessions: new SessionStore(),
+    maxRows: opts.maxRows ?? DEFAULT_MAX_ROWS,
   }
 
   const server = createServer((req, res) => {
