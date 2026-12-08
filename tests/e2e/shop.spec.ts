@@ -68,7 +68,7 @@ test('catalogue shows price and photo, marks out of stock, hides hidden products
 
   const pickle = card(page, 'Mango Pickle')
   await expect(pickle).toContainText('₹180.00')
-  await expect(pickle.getByRole('img')).toHaveAttribute('src', /product-photos\/seed\/pickle\.jpg/)
+  await expect(pickle.locator('img')).toHaveAttribute('src', /product-photos\/seed\/pickle\.jpg/)
   await expect(pickle.getByRole('button', { name: 'Add to cart' })).toBeVisible()
 
   const chutney = card(page, 'Coconut Chutney')

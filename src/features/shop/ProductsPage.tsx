@@ -43,7 +43,7 @@ export default function ProductsPage() {
               {p.photo_path && (
                 <img
                   src={photoUrl(p.photo_path)}
-                  alt={p.name}
+                  alt=""
                   className="size-24 shrink-0 rounded-lg object-cover"
                 />
               )}

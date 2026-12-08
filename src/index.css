@@ -1,1 +1,7 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+
+/* A visible keyboard focus ring on every control, on light and dark backgrounds. */
+:focus-visible {
+  outline: 3px solid #b45309;
+  outline-offset: 2px;
+}

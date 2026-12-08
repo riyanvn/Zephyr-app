@@ -18,13 +18,13 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="min-h-dvh bg-stone-50 text-stone-900">
       <header className="sticky top-0 z-10 border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-3">
-          <span className="text-lg font-bold tracking-tight text-emerald-800">{APP_NAME}</span>
-          <div className="flex items-center gap-3">
-            {profile && <span className="max-w-32 truncate text-sm text-stone-600">{profile.full_name}</span>}
+          <span className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-emerald-800">{APP_NAME}</span>
+          <div className="flex min-w-0 items-center gap-3">
+            {profile && <span className="min-w-0 max-w-32 truncate text-sm text-stone-600">{profile.full_name}</span>}
             <button
               type="button"
               onClick={() => void signOut()}
-              className="min-h-11 rounded-lg border border-stone-300 px-4 text-sm font-medium text-stone-800 active:bg-stone-100"
+              className="min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-stone-300 px-4 text-sm font-medium text-stone-800 active:bg-stone-100"
             >
               Log out
             </button>

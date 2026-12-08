@@ -11,6 +11,42 @@ import { ShopNav } from './ShopNav'
 const stepper =
   'flex size-11 items-center justify-center rounded-lg border border-stone-300 text-lg font-semibold active:bg-stone-100 disabled:opacity-40'
 
+/**
+ * Keeps what the user is typing as text, so the field can be cleared. The cart changes on
+ * blur or Enter; an empty or zero entry changes nothing (removal is the Remove button).
+ */
+function QuantityInput({
+  label,
+  value,
+  max,
+  onCommit,
+}: {
+  label: string
+  value: number
+  max: number
+  onCommit: (n: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const commit = () => {
+    const n = Number.parseInt(draft ?? '', 10)
+    if (Number.isInteger(n) && n >= 1) onCommit(Math.min(n, max))
+    setDraft(null)
+  }
+  return (
+    <input
+      aria-label={label}
+      inputMode="numeric"
+      value={draft ?? String(value)}
+      onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit()
+      }}
+      className="min-h-11 w-16 rounded-lg border border-stone-300 text-center text-base"
+    />
+  )
+}
+
 export default function CartPage() {
   const cart = useCart()
   const navigate = useNavigate()
@@ -104,16 +140,11 @@ export default function CartPage() {
                       >
                         -
                       </button>
-                      <input
-                        aria-label={`Quantity of ${product.name}`}
-                        inputMode="numeric"
+                      <QuantityInput
+                        label={`Quantity of ${product.name}`}
                         value={line.quantity}
-                        onChange={(e) => {
-                          const n = Number.parseInt(e.target.value, 10)
-                          if (Number.isNaN(n)) return
-                          cart.setQuantity(line.productId, Math.min(n, Math.max(product.stock, 1)))
-                        }}
-                        className="min-h-11 w-16 rounded-lg border border-stone-300 text-center text-base"
+                        max={Math.max(product.stock, 1)}
+                        onCommit={(n) => cart.setQuantity(line.productId, n)}
                       />
                       <button
                         type="button"

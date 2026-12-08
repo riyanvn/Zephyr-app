@@ -127,8 +127,9 @@ export default function MyOrdersPage() {
               ) : (
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={() => setConfirming(o.id)}
-                  className="mt-3 min-h-11 w-full rounded-lg border border-red-300 px-3 text-sm font-semibold text-red-800 active:bg-red-50"
+                  className="mt-3 min-h-11 w-full rounded-lg border border-red-300 px-3 text-sm font-semibold text-red-800 active:bg-red-50 disabled:opacity-50"
                 >
                   Cancel order
                 </button>
