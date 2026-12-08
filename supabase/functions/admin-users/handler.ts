@@ -2,7 +2,7 @@
 //
 // POST /functions/v1/admin-users with the caller's JWT as the bearer token and
 // a JSON body that is one of:
-//   { action: "set_username", user_id, username }  -> 200 { username }
+//   { action: "set_phone",    user_id, phone }     -> 200 { phone }
 //   { action: "set_password", user_id, password }  -> 200 { ok: true }
 //   { action: "set_active",   user_id, active }    -> 200 { active }
 //
@@ -36,7 +36,7 @@ export type AdminUsersDeps = {
    */
   callerRpc(jwt: string, fn: string, args: Record<string, unknown>): Promise<unknown>
   /** The profile as the caller can see it under RLS, or null. */
-  callerProfile(jwt: string, userId: string): Promise<{ username: string; active: boolean } | null>
+  callerProfile(jwt: string, userId: string): Promise<{ phone: string; active: boolean } | null>
   /** auth.admin.updateUserById with the service key. Throws on failure. */
   updateAuthUser(userId: string, attrs: AuthUserAttrs): Promise<void>
 }
@@ -47,7 +47,7 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
-const USERNAME_DOMAIN = '@residents.invalid'
+const LOGIN_DOMAIN = '@residents.invalid'
 const MIN_PASSWORD = 6
 /** bcrypt ignores everything past 72 bytes; GoTrue refuses longer passwords. */
 const MAX_PASSWORD_BYTES = 72
@@ -58,8 +58,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const APP_ERRORS: Record<string, number> = {
   not_admin: 403,
   profile_not_found: 404,
-  invalid_username: 400,
-  username_taken: 409,
+  invalid_phone: 400,
+  phone_taken: 409,
   last_admin: 409,
   cannot_deactivate_self: 409,
 }
@@ -142,11 +142,11 @@ async function withUndo(
 
 async function dispatch(jwt: string, body: Body, deps: AdminUsersDeps): Promise<Response> {
   const action = body.action
-  if (action !== 'set_username' && action !== 'set_password' && action !== 'set_active') {
+  if (action !== 'set_phone' && action !== 'set_password' && action !== 'set_active') {
     throw new HttpError(400, 'invalid_action')
   }
   const userId = field(body, 'user_id', isUuid)
-  const username = action === 'set_username' ? field(body, 'username', isString) : ''
+  const phone = action === 'set_phone' ? field(body, 'phone', isString) : ''
   const password = action === 'set_password' ? field(body, 'password', isString) : ''
   const active = action === 'set_active' ? field(body, 'active', isBoolean) : false
 
@@ -158,25 +158,25 @@ async function dispatch(jwt: string, body: Body, deps: AdminUsersDeps): Promise<
   if (!before) throw new HttpError(404, 'profile_not_found')
 
   switch (action) {
-    case 'set_username': {
-      const stored = (await deps.callerRpc(jwt, 'admin_set_username', {
+    case 'set_phone': {
+      const stored = (await deps.callerRpc(jwt, 'admin_set_phone', {
         p_user_id: userId,
-        p_username: username,
+        p_phone: phone,
       })) as string
       // Profile first: the auth.users trigger only accepts the email of the
-      // username the profile already has.
+      // phone the profile already has.
       await withUndo(
-        () => updateAuth(deps, userId, { email: stored + USERNAME_DOMAIN, email_confirm: true }),
+        () => updateAuth(deps, userId, { email: stored + LOGIN_DOMAIN, email_confirm: true }),
         () =>
-          deps.callerRpc(jwt, 'admin_set_username', {
+          deps.callerRpc(jwt, 'admin_set_phone', {
             p_user_id: userId,
-            p_username: before.username,
+            p_phone: before.phone,
           }),
-        `set_username user_id=${userId}: profile username is now "${stored}", ` +
-          `Auth email is still "${before.username}${USERNAME_DOMAIN}". ` +
-          `Set the username back to "${before.username}", or retry the change.`,
+        `set_phone user_id=${userId}: profile phone is now "${stored}", ` +
+          `Auth email is still "${before.phone}${LOGIN_DOMAIN}". ` +
+          `Set the phone back to "${before.phone}", or retry the change.`,
       )
-      return json(200, { username: stored })
+      return json(200, { phone: stored })
     }
     case 'set_password': {
       if (password.length < MIN_PASSWORD) throw new HttpError(400, 'password_too_short')

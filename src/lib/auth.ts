@@ -1,37 +1,48 @@
-import { normalizeApartment } from './apartments'
 import { supabase } from './supabase'
 
-const USERNAME_RE = /^[a-z0-9_]{3,20}$/
+const PHONE_RE = /^[6-9][0-9]{9}$/
 
-export function normalizeUsername(raw: string): string {
-  return raw.trim().toLowerCase()
+/**
+ * Indian mobile number as 10 digits, or null. Same rule as public.normalize_phone:
+ * strip spaces, dashes and brackets, then one leading +91, 91 (only when 12 digits
+ * remain) or 0 (only when 11 remain).
+ */
+export function normalizePhone(raw: string): string | null {
+  // ASCII whitespace only, as [[:space:]] in Postgres: \s would also take Unicode spaces.
+  let s = raw.replace(/[ \t\n\r\v\f()-]+/g, '')
+  if (s.startsWith('+91')) s = s.slice(3)
+  else if (/^91[0-9]{10}$/.test(s)) s = s.slice(2)
+  else if (/^0[0-9]{10}$/.test(s)) s = s.slice(1)
+  return PHONE_RE.test(s) ? s : null
 }
 
-export function isValidUsername(u: string): boolean {
-  return USERNAME_RE.test(u)
+export function isValidPhone(raw: string): boolean {
+  return normalizePhone(raw) !== null
 }
 
-/** Internal sign-in email. Never shown to users. */
-export function usernameToEmail(u: string): string {
-  return `${normalizeUsername(u)}@residents.invalid`
+/** Internal sign-in email. Never shown to users. Throws invalid_phone for an invalid phone. */
+export function phoneToEmail(phone: string): string {
+  const p = normalizePhone(phone)
+  if (!p) throw new Error('invalid_phone')
+  return `${p}@residents.invalid`
 }
 
 export type Role = 'resident' | 'admin'
 
 export type Profile = {
   id: string
-  username: string
   full_name: string
-  apartment: string
+  phone: string
+  address: string | null
   role: Role
   active: boolean
 }
 
 export type SignUpInput = {
-  username: string
-  password: string
   fullName: string
-  apartment: string
+  phone: string
+  password: string
+  address?: string
 }
 
 export const MIN_PASSWORD_LENGTH = 6
@@ -44,9 +55,9 @@ export function isPasswordTooLong(password: string): boolean {
 }
 
 /** Throws a Postgrest/Auth error; map it with friendlyError(). */
-export async function signIn(username: string, password: string): Promise<void> {
+export async function signIn(phone: string, password: string): Promise<void> {
   const { error } = await supabase.auth.signInWithPassword({
-    email: usernameToEmail(username),
+    email: phoneToEmail(phone),
     password,
   })
   if (error) throw error
@@ -57,24 +68,24 @@ export async function signIn(username: string, password: string): Promise<void> 
  * so every rule the trigger enforces is checked here first, with a readable message.
  */
 export async function signUp(input: SignUpInput): Promise<void> {
-  const username = normalizeUsername(input.username)
+  const phone = normalizePhone(input.phone)
   const fullName = input.fullName.trim()
-  const apartment = input.apartment.trim()
-  if (!isValidUsername(username)) throw new Error('invalid_username')
+  const address = input.address?.trim() || undefined
+  if (!phone) throw new Error('invalid_phone')
   if (input.password.length < MIN_PASSWORD_LENGTH) throw new Error('password_too_short')
+  if (isPasswordTooLong(input.password)) throw new Error('password_too_long')
   if (!fullName) throw new Error('invalid_full_name')
-  if (!normalizeApartment(apartment)) throw new Error('invalid_apartment')
 
-  const { data: available, error: checkError } = await supabase.rpc('username_available', {
-    p_username: username,
+  const { data: available, error: checkError } = await supabase.rpc('phone_available', {
+    p_phone: phone,
   })
   if (checkError) throw checkError
-  if (!available) throw new Error('username_taken')
+  if (!available) throw new Error('phone_taken')
 
   const { error } = await supabase.auth.signUp({
-    email: usernameToEmail(username),
+    email: phoneToEmail(phone),
     password: input.password,
-    options: { data: { username, full_name: fullName, apartment } },
+    options: { data: { full_name: fullName, phone, address } },
   })
   if (error) throw error
 }

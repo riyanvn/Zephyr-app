@@ -25,7 +25,6 @@
 --   invalid_flag
 --   invalid_role
 --   invalid_full_name
---   invalid_apartment
 --   insufficient_stock:<product_id>:<available>
 --   refund_not_applicable
 --   last_admin
@@ -177,16 +176,17 @@ end
 $$;
 
 -- admin_update_profile --------------------------------------------------------
--- Name and apartment only. Username, password and active state change through
--- the admin-users Edge Function, which also updates Supabase Auth.
-create function public.admin_update_profile(p_user_id uuid, p_full_name text, p_apartment text)
+-- Name and address only; a blank address is stored as null. Phone, password
+-- and active state change through the admin-users Edge Function, which also
+-- updates Supabase Auth.
+create function public.admin_update_profile(p_user_id uuid, p_full_name text, p_address text)
 returns void
 language plpgsql security definer
 set search_path = ''
 as $$
 declare
   v_full_name text := btrim(coalesce(p_full_name, ''));
-  v_apartment text := public.normalize_apartment(p_apartment);
+  v_address   text := nullif(btrim(coalesce(p_address, '')), '');
 begin
   if not public.is_admin() then
     raise exception using errcode = 'P0001', message = 'not_admin';
@@ -194,13 +194,10 @@ begin
   if v_full_name = '' then
     raise exception using errcode = 'P0001', message = 'invalid_full_name';
   end if;
-  if v_apartment = '' then
-    raise exception using errcode = 'P0001', message = 'invalid_apartment';
-  end if;
 
   update public.profiles
      set full_name = v_full_name,
-         apartment = v_apartment
+         address = v_address
    where id = p_user_id;
   if not found then
     raise exception using errcode = 'P0001', message = 'profile_not_found';
@@ -272,9 +269,8 @@ returns table (
   refunded boolean,
   refund_due boolean,
   customer_id uuid,
-  username text,
   full_name text,
-  apartment text,
+  phone text,
   items jsonb
 )
 language plpgsql stable security definer
@@ -295,9 +291,8 @@ begin
     coalesce(a.refunded, false),
     o.status = 'cancelled' and coalesce(a.paid, false) and not coalesce(a.refunded, false),
     o.customer_id,
-    p.username,
     p.full_name,
-    p.apartment,
+    p.phone,
     coalesce(
       (select jsonb_agg(
                 jsonb_build_object(

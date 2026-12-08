@@ -22,7 +22,7 @@ export default function SignUpPage() {
     setError(null)
     setBusy(true)
     try {
-      await signUp({ username, password, fullName, apartment })
+      await signUp({ fullName, phone: username, password, address: apartment })
     } catch (err) {
       setError(friendlyError(err))
       setBusy(false)

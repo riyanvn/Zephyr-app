@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { asAdminDb, asAnon, asUser, resetDb, SEED, SEED_PRODUCTS } from './helpers'
+import { asAdminDb, asAnon, asUser, resetDb, SEED, SEED_PHONES, SEED_PRODUCTS } from './helpers'
 import { closeSessions, race, session, waitUntilBlocked } from './race'
 
 const p0001 = (message: string) => ({ code: 'P0001', message })
@@ -15,15 +15,15 @@ async function call(fn: string, args: unknown[], userId: string = SEED.admin): P
   })
 }
 
-const setUsername = (id: string, username: string | null, by?: string) =>
-  call('admin_set_username', [id, username], by)
+const setPhone = (id: string, phone: string | null, by?: string) =>
+  call('admin_set_phone', [id, phone], by)
 const setActive = (id: string, active: boolean | null, by?: string) =>
   call('admin_set_active', [id, active], by)
 const setRole = (id: string, role: string, by?: string) => call('admin_set_role', [id, role], by)
 
 async function profile(id: string) {
   const { rows } = await asAdminDb((db) =>
-    db.query('select username, role, active from public.profiles where id = $1', [id]),
+    db.query('select phone, role, active from public.profiles where id = $1', [id]),
   )
   return rows[0]
 }
@@ -52,21 +52,22 @@ afterEach(async () => {
 
 describe('not_admin', () => {
   it('residents cannot call either function', async () => {
-    await expect(setUsername(SEED.arjun, 'hacked', SEED.meera)).rejects.toMatchObject(
+    await expect(setPhone(SEED.arjun, '9123456789', SEED.meera)).rejects.toMatchObject(
       p0001('not_admin'),
     )
-    await expect(setUsername(SEED.meera, 'meera2', SEED.meera)).rejects.toMatchObject(
+    await expect(setPhone(SEED.meera, '9123456789', SEED.meera)).rejects.toMatchObject(
       p0001('not_admin'),
     )
     await expect(setActive(SEED.arjun, false, SEED.meera)).rejects.toMatchObject(p0001('not_admin'))
     await expect(setActive(SEED.meera, true, SEED.meera)).rejects.toMatchObject(p0001('not_admin'))
-    expect(await profile(SEED.arjun)).toMatchObject({ username: 'arjun', active: true })
+    expect(await profile(SEED.arjun)).toMatchObject({ phone: SEED_PHONES.arjun, active: true })
+    expect(await profile(SEED.meera)).toMatchObject({ phone: SEED_PHONES.meera })
   })
 
   it('an inactive admin cannot call them', async () => {
     await setRole(SEED.arjun, 'admin')
     await setActive(SEED.arjun, false)
-    await expect(setUsername(SEED.meera, 'meera2', SEED.arjun)).rejects.toMatchObject(
+    await expect(setPhone(SEED.meera, '9123456789', SEED.arjun)).rejects.toMatchObject(
       p0001('not_admin'),
     )
     await expect(setActive(SEED.arjun, true, SEED.arjun)).rejects.toMatchObject(p0001('not_admin'))
@@ -74,7 +75,7 @@ describe('not_admin', () => {
 
   it('anon has no execute grant', async () => {
     await expect(
-      asAnon((db) => db.query('select public.admin_set_username($1, $2)', [SEED.meera, 'x_y_z'])),
+      asAnon((db) => db.query('select public.admin_set_phone($1, $2)', [SEED.meera, '9123456789'])),
     ).rejects.toMatchObject({ code: '42501' })
     await expect(
       asAnon((db) => db.query('select public.admin_set_active($1, false)', [SEED.meera])),
@@ -82,38 +83,38 @@ describe('not_admin', () => {
   })
 })
 
-describe('admin_set_username', () => {
-  it('normalises, stores and returns the new username', async () => {
-    expect(await setUsername(SEED.meera, '  Meera_S ')).toBe('meera_s')
-    expect(await profile(SEED.meera)).toMatchObject({ username: 'meera_s' })
+describe('admin_set_phone', () => {
+  it('normalises, stores and returns the new phone', async () => {
+    expect(await setPhone(SEED.meera, '+91 91234-56789')).toBe('9123456789')
+    expect(await profile(SEED.meera)).toMatchObject({ phone: '9123456789' })
   })
 
   it('does not touch the auth email (the Edge Function does that next)', async () => {
-    await setUsername(SEED.meera, 'meera_s')
-    expect(await authEmail(SEED.meera)).toBe('meera@residents.invalid')
+    await setPhone(SEED.meera, '9123456789')
+    expect(await authEmail(SEED.meera)).toBe('9000000002@residents.invalid')
   })
 
-  it.each([['ab'], ['a'.repeat(21)], ['meera s'], ['meera-s'], ['mééra'], [''], [null]])(
-    'refuses %j with invalid_username',
-    async (name) => {
-      await expect(setUsername(SEED.meera, name)).rejects.toMatchObject(p0001('invalid_username'))
-      expect(await profile(SEED.meera)).toMatchObject({ username: 'meera' })
+  it.each([['12345'], ['5876543210'], ['+1 9876543210'], [''], [null]])(
+    'refuses %j with invalid_phone',
+    async (phone) => {
+      await expect(setPhone(SEED.meera, phone)).rejects.toMatchObject(p0001('invalid_phone'))
+      expect(await profile(SEED.meera)).toMatchObject({ phone: SEED_PHONES.meera })
     },
   )
 
-  it('refuses a taken username in any case or spacing', async () => {
-    await expect(setUsername(SEED.meera, 'arjun')).rejects.toMatchObject(p0001('username_taken'))
-    await expect(setUsername(SEED.meera, ' ARJUN ')).rejects.toMatchObject(p0001('username_taken'))
-    expect(await profile(SEED.meera)).toMatchObject({ username: 'meera' })
+  it('refuses a taken phone in any format', async () => {
+    await expect(setPhone(SEED.meera, '9000000003')).rejects.toMatchObject(p0001('phone_taken'))
+    await expect(setPhone(SEED.meera, '+91 90000 00003')).rejects.toMatchObject(p0001('phone_taken'))
+    expect(await profile(SEED.meera)).toMatchObject({ phone: SEED_PHONES.meera })
   })
 
-  it('setting the current username again is allowed', async () => {
-    expect(await setUsername(SEED.meera, 'MEERA')).toBe('meera')
+  it('setting the current phone again is allowed', async () => {
+    expect(await setPhone(SEED.meera, '0 90000 00002')).toBe('9000000002')
   })
 
   it('refuses a missing profile', async () => {
     await expect(
-      setUsername('b0000000-0000-4000-8000-000000000009', 'nobody'),
+      setPhone('b0000000-0000-4000-8000-000000000009', '9123456789'),
     ).rejects.toMatchObject(p0001('profile_not_found'))
   })
 })
@@ -240,26 +241,26 @@ describe('admin_set_active under concurrency', () => {
   })
 })
 
-describe('auth email must match the username', () => {
+describe('auth email must match the phone', () => {
   const changeOwnEmail = (userId: string, email: string) =>
     // What GoTrue does for auth.updateUser({ email }) with confirmation off.
     asAdminDb((db) => db.query('update auth.users set email = $2 where id = $1', [userId, email]))
 
-  it('refuses a resident moving their email away from their username', async () => {
-    await expect(changeOwnEmail(SEED.meera, 'arjun2@residents.invalid')).rejects.toMatchObject({
+  it('refuses a resident moving their email away from their phone', async () => {
+    await expect(changeOwnEmail(SEED.meera, '9123456789@residents.invalid')).rejects.toMatchObject({
       code: 'P0001',
-      message: 'email_must_match_username',
+      message: 'email_must_match_phone',
     })
     await expect(changeOwnEmail(SEED.meera, 'meera@example.com')).rejects.toMatchObject({
-      message: 'email_must_match_username',
+      message: 'email_must_match_phone',
     })
-    expect(await authEmail(SEED.meera)).toBe('meera@residents.invalid')
+    expect(await authEmail(SEED.meera)).toBe('9000000002@residents.invalid')
   })
 
-  it('allows the email that matches the (new) username', async () => {
-    await setUsername(SEED.meera, 'meera_s')
-    await changeOwnEmail(SEED.meera, 'meera_s@residents.invalid')
-    expect(await authEmail(SEED.meera)).toBe('meera_s@residents.invalid')
+  it('allows the email that matches the (new) phone', async () => {
+    await setPhone(SEED.meera, '9123456789')
+    await changeOwnEmail(SEED.meera, '9123456789@residents.invalid')
+    expect(await authEmail(SEED.meera)).toBe('9123456789@residents.invalid')
   })
 
   it('does not block updates that leave the email unchanged', async () => {
@@ -268,6 +269,6 @@ describe('auth email must match the username', () => {
         SEED.meera,
       ]),
     )
-    expect(await authEmail(SEED.meera)).toBe('meera@residents.invalid')
+    expect(await authEmail(SEED.meera)).toBe('9000000002@residents.invalid')
   })
 })

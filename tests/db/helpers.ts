@@ -20,6 +20,13 @@ export const SEED = {
   arjun: 'a0000000-0000-4000-8000-000000000003',
 } as const
 
+/** Login phones of the seed users (their login email is <phone>@residents.invalid). */
+export const SEED_PHONES = {
+  admin: '9000000001',
+  meera: '9000000002',
+  arjun: '9000000003',
+} as const
+
 /** Fixed ids of the products created by supabase/seed.sql. */
 export const SEED_PRODUCTS = {
   /** Mango Pickle: shown, stock 20, 18000 paise. */

@@ -5,13 +5,17 @@
 import { readFileSync } from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { usernameToEmail } from '../../src/lib/auth'
-import { asAdminDb, DATABASE_URL, resetDb, SEED, SEED_PASSWORD, SEED_PRODUCTS } from '../db/helpers'
+import { phoneToEmail } from '../../src/lib/auth'
+import { asAdminDb, DATABASE_URL, resetDb, SEED, SEED_PASSWORD, SEED_PHONES, SEED_PRODUCTS } from '../db/helpers'
 import { DEFAULT_MAX_ROWS, startEmulator } from './server'
 
 const JWT_SECRET = 'emulator-test-secret-at-least-32-characters-long'
 
 let emu: Awaited<ReturnType<typeof startEmulator>>
+
+type SeedName = keyof typeof SEED_PHONES
+/** The login email of a seed user, as the app builds it from their phone. */
+const emailOf = (name: SeedName) => phoneToEmail(SEED_PHONES[name])
 
 function client(): SupabaseClient {
   return createClient(emu.url, emu.anonKey, {
@@ -20,9 +24,9 @@ function client(): SupabaseClient {
 }
 
 /** A client signed in as the given seed user. */
-async function signedIn(username: string, password = SEED_PASSWORD): Promise<SupabaseClient> {
+async function signedIn(name: SeedName, password = SEED_PASSWORD): Promise<SupabaseClient> {
   const c = client()
-  const { error } = await c.auth.signInWithPassword({ email: usernameToEmail(username), password })
+  const { error } = await c.auth.signInWithPassword({ email: emailOf(name), password })
   if (error) throw error
   return c
 }
@@ -40,57 +44,70 @@ beforeEach(async () => {
 })
 
 describe('auth', () => {
-  it('signs up with metadata, returns a session, and the profile is readable as the new user', async () => {
+  it('signs up by phone with metadata, returns a session, and the profile is readable as the new user', async () => {
     const zara = client()
     const { data, error } = await zara.auth.signUp({
-      email: usernameToEmail('zara'),
+      email: phoneToEmail('98765 43210'),
       password: 'pass-123',
-      options: { data: { username: 'zara', full_name: 'Zara K', apartment: '7 c' } },
+      options: { data: { phone: '98765 43210', full_name: 'Zara K', address: ' 7C, Lake View ' } },
     })
     expect(error).toBeNull()
     expect(data.session).not.toBeNull()
     expect(data.session!.token_type).toBe('bearer')
-    expect(data.user!.email).toBe('zara@residents.invalid')
-    expect(data.user!.user_metadata).toMatchObject({ username: 'zara', apartment: '7 c' })
+    expect(data.user!.email).toBe('9876543210@residents.invalid')
+    expect(data.user!.user_metadata).toMatchObject({ phone: '98765 43210', full_name: 'Zara K' })
 
     const profiles = await zara.from('profiles').select('*')
     expect(profiles.error).toBeNull()
     expect(profiles.data).toHaveLength(1)
-    expect(profiles.data![0]).toMatchObject({ username: 'zara', apartment: '7C', role: 'resident' })
+    expect(profiles.data![0]).toMatchObject({
+      phone: '9876543210',
+      full_name: 'Zara K',
+      address: '7C, Lake View',
+      role: 'resident',
+    })
+
+    // Log in with the phone typed another way.
+    const again = await client().auth.signInWithPassword({
+      email: phoneToEmail('+91 98765-43210'),
+      password: 'pass-123',
+    })
+    expect(again.error).toBeNull()
+    expect(again.data.user!.id).toBe(data.user!.id)
   })
 
-  it('refuses a second sign-up of the same username in another case with 422 user_already_exists', async () => {
+  it('refuses a second sign-up of the same phone in another format with 422 user_already_exists', async () => {
     await client().auth.signUp({
-      email: usernameToEmail('zara'),
+      email: phoneToEmail('9876543210'),
       password: 'pass-123',
-      options: { data: { username: 'zara', full_name: 'Zara K', apartment: '7C' } },
+      options: { data: { phone: '9876543210', full_name: 'Zara K' } },
     })
     const { data, error } = await client().auth.signUp({
-      email: usernameToEmail('Zara'),
+      email: phoneToEmail('09876543210'),
       password: 'pass-456',
-      options: { data: { username: 'Zara', full_name: 'Zara Two', apartment: '1A' } },
+      options: { data: { phone: '09876543210', full_name: 'Zara Two' } },
     })
     expect(data.session).toBeNull()
     expect(error).toMatchObject({ status: 422, code: 'user_already_exists' })
   })
 
   it('hides a trigger failure behind 500 "Database error saving new user", like GoTrue', async () => {
-    // A new email but a taken username: the profile trigger raises username_taken.
+    // A new email but a taken phone: the profile trigger raises phone_taken.
     const { data, error } = await client().auth.signUp({
-      email: usernameToEmail('meera2'),
+      email: phoneToEmail('9123456789'),
       password: 'pass-123',
-      options: { data: { username: 'meera', full_name: 'Not Meera', apartment: '1A' } },
+      options: { data: { phone: SEED_PHONES.meera, full_name: 'Not Meera' } },
     })
     expect(data.session).toBeNull()
     expect(error).toMatchObject({ status: 500, message: 'Database error saving new user' })
-    expect(error!.message).not.toMatch(/username_taken/)
+    expect(error!.message).not.toMatch(/phone_taken|email/)
   })
 
   it('refuses a password under 6 characters with 422 weak_password', async () => {
     const { error } = await client().auth.signUp({
-      email: usernameToEmail('zara'),
+      email: phoneToEmail('9876543210'),
       password: 'abc',
-      options: { data: { username: 'zara', full_name: 'Zara K', apartment: '7C' } },
+      options: { data: { phone: '9876543210', full_name: 'Zara K' } },
     })
     expect(error).toMatchObject({ status: 422, code: 'weak_password' })
   })
@@ -98,14 +115,14 @@ describe('auth', () => {
   it('refuses a wrong password with 400 invalid_credentials, accepts the right one, and signs out', async () => {
     const c = client()
     const wrong = await c.auth.signInWithPassword({
-      email: usernameToEmail('meera'),
+      email: emailOf('meera'),
       password: 'nope-nope',
     })
     expect(wrong.data.session).toBeNull()
     expect(wrong.error).toMatchObject({ status: 400, code: 'invalid_credentials' })
 
     const right = await c.auth.signInWithPassword({
-      email: usernameToEmail('meera'),
+      email: emailOf('meera'),
       password: SEED_PASSWORD,
     })
     expect(right.error).toBeNull()
@@ -149,7 +166,7 @@ describe('auth', () => {
     const res = await fetch(`${emu.url}/auth/v1/token?grant_type=password`, {
       method: 'POST',
       headers: { apikey: emu.anonKey, 'content-type': 'application/json' },
-      body: JSON.stringify({ email: usernameToEmail('meera'), password: 'wrong-one' }),
+      body: JSON.stringify({ email: emailOf('meera'), password: 'wrong-one' }),
     })
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({
@@ -310,12 +327,12 @@ describe('as admin', () => {
     expect(data).toEqual({ ok: true })
 
     const old = await client().auth.signInWithPassword({
-      email: usernameToEmail('arjun'),
+      email: emailOf('arjun'),
       password: SEED_PASSWORD,
     })
     expect(old.error).toMatchObject({ status: 400, code: 'invalid_credentials' })
     const fresh = await client().auth.signInWithPassword({
-      email: usernameToEmail('arjun'),
+      email: emailOf('arjun'),
       password: 'new-pass-2',
     })
     expect(fresh.error).toBeNull()
@@ -329,7 +346,7 @@ describe('as admin', () => {
     })
     expect(error).toBeNull()
     const login = await client().auth.signInWithPassword({
-      email: usernameToEmail('arjun'),
+      email: emailOf('arjun'),
       password: SEED_PASSWORD,
     })
     expect(login.error).toMatchObject({ status: 400, code: 'user_banned' })
@@ -345,7 +362,7 @@ describe('as admin', () => {
     const expected = Date.now() + 876000 * 3600 * 1000
     expect(Math.abs(until - expected)).toBeLessThan(60_000)
     const login = await client().auth.signInWithPassword({
-      email: usernameToEmail('arjun'),
+      email: emailOf('arjun'),
       password: SEED_PASSWORD,
     })
     expect(login.error).toMatchObject({ status: 400, code: 'user_banned' })
@@ -356,18 +373,20 @@ describe('as admin', () => {
     expect((await signedIn('arjun')).auth).toBeDefined()
   })
 
-  it('renames a resident through admin-users; the new username logs in', async () => {
+  it("changes a customer's phone through admin-users; the new phone logs in", async () => {
     const admin = await signedIn('admin')
     const { data, error } = await admin.functions.invoke('admin-users', {
-      body: { action: 'set_username', user_id: SEED.meera, username: 'Meera_S' },
+      body: { action: 'set_phone', user_id: SEED.meera, phone: '+91 91234 56789' },
     })
     expect(error).toBeNull()
-    expect(data).toEqual({ username: 'meera_s' })
+    expect(data).toEqual({ phone: '9123456789' })
     const login = await client().auth.signInWithPassword({
-      email: usernameToEmail('meera_s'),
+      email: phoneToEmail('9123456789'),
       password: SEED_PASSWORD,
     })
     expect(login.error).toBeNull()
+    const old = await client().auth.signInWithPassword({ email: emailOf('meera'), password: SEED_PASSWORD })
+    expect(old.error).toMatchObject({ status: 400, code: 'invalid_credentials' })
   })
 
   it('uploads a product photo and its public URL serves the bytes', async () => {
@@ -414,13 +433,14 @@ describe('as admin', () => {
 })
 
 describe('as anon', () => {
-  it('username_available is case-insensitive', async () => {
+  it('phone_available accepts any format', async () => {
     const anon = client()
-    expect(await anon.rpc('username_available', { p_username: 'MEERA' })).toMatchObject({
+    expect(await anon.rpc('phone_available', { p_phone: '+91 90000-00002' })).toMatchObject({
       data: false,
       error: null,
     })
-    expect((await anon.rpc('username_available', { p_username: 'zara' })).data).toBe(true)
+    expect((await anon.rpc('phone_available', { p_phone: '98765 43210' })).data).toBe(true)
+    expect((await anon.rpc('phone_available', { p_phone: '12345' })).data).toBe(false)
   })
 
   it('a table anon has no grant on is 401 with code 42501', async () => {
@@ -521,11 +541,11 @@ describe('max_rows', () => {
     await capped?.stop()
   })
 
-  async function onCapped(username: string): Promise<SupabaseClient> {
+  async function onCapped(name: SeedName): Promise<SupabaseClient> {
     const c = createClient(capped.url, capped.anonKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     })
-    const { error } = await c.auth.signInWithPassword({ email: usernameToEmail(username), password: SEED_PASSWORD })
+    const { error } = await c.auth.signInWithPassword({ email: emailOf(name), password: SEED_PASSWORD })
     if (error) throw error
     return c
   }

@@ -1,19 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { isPasswordTooLong, isValidUsername, normalizeUsername, usernameToEmail } from '../../src/lib/auth'
+import { isPasswordTooLong, isValidPhone, normalizePhone, phoneToEmail, signUp } from '../../src/lib/auth'
 import { formatIST, formatRupees } from '../../src/lib/format'
-import { compareApartments, normalizeApartment } from '../../src/lib/apartments'
-
-describe('normalizeApartment (same rule as public.normalize_apartment)', () => {
-  it('uppercases and strips spaces and hyphens', () => {
-    expect(normalizeApartment(' 2-b ')).toBe('2B')
-    expect(normalizeApartment('7 c')).toBe('7C')
-    expect(normalizeApartment('a\t- 1')).toBe('A1')
-  })
-  it('leaves nothing of an apartment made only of spaces and hyphens', () => {
-    expect(normalizeApartment('-')).toBe('')
-    expect(normalizeApartment(' - - ')).toBe('')
-  })
-})
+import { compareApartments } from '../../src/lib/apartments'
+import { PHONE_CASES } from '../phone-cases'
 
 describe('isPasswordTooLong (bcrypt and GoTrue stop at 72 bytes)', () => {
   it('counts UTF-8 bytes, not characters', () => {
@@ -24,20 +13,29 @@ describe('isPasswordTooLong (bcrypt and GoTrue stop at 72 bytes)', () => {
   })
 })
 
-describe('username helpers', () => {
-  it('normalizes by trimming and lowercasing', () => {
-    expect(normalizeUsername('  Meera_4B ')).toBe('meera_4b')
+describe('phone helpers (same table as public.normalize_phone in tests/db/profiles.test.ts)', () => {
+  it.each(PHONE_CASES)('normalizePhone(%j) is %j', (input, expected) => {
+    expect(normalizePhone(input)).toBe(expected)
+    expect(isValidPhone(input)).toBe(expected !== null)
   })
-  it('validates against ^[a-z0-9_]{3,20}$', () => {
-    expect(isValidUsername('ab')).toBe(false)
-    expect(isValidUsername('meera_4b')).toBe(true)
-    expect(isValidUsername('meera 4b')).toBe(false)
-    expect(isValidUsername('a'.repeat(20))).toBe(true)
-    expect(isValidUsername('a'.repeat(21))).toBe(false)
+  it('builds the internal email from the normalised phone', () => {
+    expect(phoneToEmail('+91 98765-43210')).toBe('9876543210@residents.invalid')
+    expect(phoneToEmail('9876543210')).toBe('9876543210@residents.invalid')
   })
-  it('builds the internal email from the normalized username', () => {
-    expect(usernameToEmail('Meera')).toBe('meera@residents.invalid')
-    expect(usernameToEmail(' Meera ')).toBe('meera@residents.invalid')
+  it('refuses to build an email from an invalid phone', () => {
+    expect(() => phoneToEmail('12345')).toThrow('invalid_phone')
+  })
+})
+
+describe('signUp checks before any network call', () => {
+  const ok = { fullName: 'Zara K', phone: '98765 43210', password: 'pass-123' }
+  it.each([
+    [{ ...ok, phone: '12345' }, 'invalid_phone'],
+    [{ ...ok, password: 'abc' }, 'password_too_short'],
+    [{ ...ok, password: 'x'.repeat(73) }, 'password_too_long'],
+    [{ ...ok, fullName: '   ' }, 'invalid_full_name'],
+  ])('%j fails with %s', async (input, code) => {
+    await expect(signUp(input)).rejects.toThrow(code)
   })
 })
 

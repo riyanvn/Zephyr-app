@@ -12,7 +12,10 @@ import {
   type AuthUserAttrs,
   handleAdminUsers,
 } from '../../supabase/functions/admin-users/handler'
-import { asAdminDb, asUser, checkPassword, resetDb, SEED, SEED_PASSWORD, SEED_PRODUCTS } from './helpers'
+import { asAdminDb, asUser, checkPassword, resetDb, SEED, SEED_PASSWORD, SEED_PHONES, SEED_PRODUCTS } from './helpers'
+
+const MEERA_EMAIL = '9000000002@residents.invalid'
+const ARJUN_EMAIL = '9000000003@residents.invalid'
 
 const URL_ = 'http://localhost/functions/v1/admin-users'
 const tokenFor = (userId: string) => `test-jwt.${userId}`
@@ -36,8 +39,8 @@ const dbDeps: AdminUsersDeps = {
   },
   async callerProfile(jwt, userId) {
     return asUser(callerId(jwt), async (db) => {
-      const { rows } = await db.query<{ username: string; active: boolean }>(
-        'select username, active from public.profiles where id = $1',
+      const { rows } = await db.query<{ phone: string; active: boolean }>(
+        'select phone, active from public.profiles where id = $1',
         [userId],
       )
       return rows[0] ?? null
@@ -108,7 +111,7 @@ const asAdmin = (body: unknown) => post(SEED.admin, body)
 
 async function profile(id: string) {
   const { rows } = await asAdminDb((db) =>
-    db.query('select username, role, active from public.profiles where id = $1', [id]),
+    db.query('select phone, role, active from public.profiles where id = $1', [id]),
   )
   return rows[0]
 }
@@ -188,8 +191,8 @@ describe('request handling', () => {
   })
 
   it.each([
-    [{ action: 'set_username', user_id: 'not-a-uuid', username: 'x_y_z' }],
-    [{ action: 'set_username', user_id: SEED.meera, username: 42 }],
+    [{ action: 'set_phone', user_id: 'not-a-uuid', phone: '9123456789' }],
+    [{ action: 'set_phone', user_id: SEED.meera, phone: 9123456789 }],
     [{ action: 'set_password', user_id: SEED.meera }],
     [{ action: 'set_active', user_id: SEED.meera, active: 'no' }],
     [{ action: 'set_active', active: false }],
@@ -201,7 +204,7 @@ describe('request handling', () => {
   it('refuses an unknown user with 404 profile_not_found', async () => {
     const ghost = 'b0000000-0000-4000-8000-000000000009'
     for (const body of [
-      { action: 'set_username', user_id: ghost, username: 'ghost' },
+      { action: 'set_phone', user_id: ghost, phone: '9123456789' },
       { action: 'set_password', user_id: ghost, password: 'new-pass-2' },
       { action: 'set_active', user_id: ghost, active: false },
     ]) {
@@ -216,8 +219,8 @@ describe('request handling', () => {
 
 describe('non-admin caller', () => {
   it.each([
-    [{ action: 'set_username', user_id: SEED.arjun, username: 'hacked' }],
-    [{ action: 'set_username', user_id: SEED.meera, username: 'meera_admin' }],
+    [{ action: 'set_phone', user_id: SEED.arjun, phone: '9123456789' }],
+    [{ action: 'set_phone', user_id: SEED.meera, phone: '9123456789' }],
     [{ action: 'set_password', user_id: SEED.arjun, password: 'new-pass-2' }],
     [{ action: 'set_password', user_id: SEED.meera, password: 'abc' }],
     [{ action: 'set_active', user_id: SEED.arjun, active: false }],
@@ -225,66 +228,65 @@ describe('non-admin caller', () => {
   ])('meera gets 403 not_admin for %j and nothing changes', async (body) => {
     expect(await post(SEED.meera, body)).toMatchObject({ status: 403, body: { error: 'not_admin' } })
     expect(authUpdates).toEqual([])
-    expect(await profile(SEED.arjun)).toMatchObject({ username: 'arjun', active: true })
-    expect(await profile(SEED.meera)).toMatchObject({ username: 'meera', active: true })
-    expect(await checkPassword('arjun@residents.invalid', SEED_PASSWORD)).toBe(SEED.arjun)
+    expect(await profile(SEED.arjun)).toMatchObject({ phone: SEED_PHONES.arjun, active: true })
+    expect(await profile(SEED.meera)).toMatchObject({ phone: SEED_PHONES.meera, active: true })
+    expect(await checkPassword(ARJUN_EMAIL, SEED_PASSWORD)).toBe(SEED.arjun)
   })
 })
 
-describe('set_username', () => {
-  it('changes the username and the login email; the old login stops working', async () => {
+describe('set_phone', () => {
+  it('changes the phone and the login email; the old login stops working', async () => {
     expect(
-      await asAdmin({ action: 'set_username', user_id: SEED.meera, username: 'Meera_S' }),
-    ).toMatchObject({ status: 200, body: { username: 'meera_s' } })
+      await asAdmin({ action: 'set_phone', user_id: SEED.meera, phone: '+91 91234-56789' }),
+    ).toMatchObject({ status: 200, body: { phone: '9123456789' } })
 
-    expect(await profile(SEED.meera)).toMatchObject({ username: 'meera_s' })
+    expect(await profile(SEED.meera)).toMatchObject({ phone: '9123456789' })
     const user = await authUser(SEED.meera)
-    expect(user.email).toBe('meera_s@residents.invalid')
+    expect(user.email).toBe('9123456789@residents.invalid')
     expect(user.email_confirmed_at).not.toBeNull()
     expect(authUpdates).toEqual([
       {
         userId: SEED.meera,
-        attrs: { email: 'meera_s@residents.invalid', email_confirm: true },
+        attrs: { email: '9123456789@residents.invalid', email_confirm: true },
       },
     ])
-    expect(await checkPassword('meera_s@residents.invalid', SEED_PASSWORD)).toBe(SEED.meera)
-    expect(await checkPassword('meera@residents.invalid', SEED_PASSWORD)).toBeNull()
+    expect(await checkPassword('9123456789@residents.invalid', SEED_PASSWORD)).toBe(SEED.meera)
+    expect(await checkPassword(MEERA_EMAIL, SEED_PASSWORD)).toBeNull()
   })
 
-  it('refuses a username taken in any case with 409 username_taken', async () => {
-    await asAdmin({ action: 'set_username', user_id: SEED.meera, username: 'Meera_S' })
-    authUpdates = []
+  it('refuses a phone taken in any format with 409 phone_taken', async () => {
     expect(
-      await asAdmin({ action: 'set_username', user_id: SEED.arjun, username: 'MEERA_S' }),
-    ).toMatchObject({ status: 409, body: { error: 'username_taken' } })
-    expect(await profile(SEED.arjun)).toMatchObject({ username: 'arjun' })
-    expect((await authUser(SEED.arjun)).email).toBe('arjun@residents.invalid')
+      await asAdmin({ action: 'set_phone', user_id: SEED.arjun, phone: '+91 90000 00002' }),
+    ).toMatchObject({ status: 409, body: { error: 'phone_taken' } })
+    expect(await profile(SEED.arjun)).toMatchObject({ phone: SEED_PHONES.arjun })
+    expect((await authUser(SEED.arjun)).email).toBe(ARJUN_EMAIL)
     expect(authUpdates).toEqual([])
   })
 
-  it('refuses an invalid username with 400 invalid_username', async () => {
+  it('refuses an invalid phone with 400 invalid_phone', async () => {
     expect(
-      await asAdmin({ action: 'set_username', user_id: SEED.meera, username: 'me' }),
-    ).toMatchObject({ status: 400, body: { error: 'invalid_username' } })
+      await asAdmin({ action: 'set_phone', user_id: SEED.meera, phone: '12345' }),
+    ).toMatchObject({ status: 400, body: { error: 'invalid_phone' } })
     expect(authUpdates).toEqual([])
   })
 
-  it('puts the old username back when the auth update fails, and answers 500', async () => {
+  it('puts the old phone back when the auth update fails, and answers 500', async () => {
     failAuth = true
     expect(
-      await asAdmin({ action: 'set_username', user_id: SEED.meera, username: 'meera_s' }),
+      await asAdmin({ action: 'set_phone', user_id: SEED.meera, phone: '9123456789' }),
     ).toMatchObject({ status: 500, body: { error: 'internal' } })
-    expect(await profile(SEED.meera)).toMatchObject({ username: 'meera' })
-    expect((await authUser(SEED.meera)).email).toBe('meera@residents.invalid')
-    expect(await checkPassword('meera@residents.invalid', SEED_PASSWORD)).toBe(SEED.meera)
+    expect(await profile(SEED.meera)).toMatchObject({ phone: SEED_PHONES.meera })
+    expect((await authUser(SEED.meera)).email).toBe(MEERA_EMAIL)
+    expect(await checkPassword(MEERA_EMAIL, SEED_PASSWORD)).toBe(SEED.meera)
   })
-  it('logs the user id and both usernames when the undo fails too', async () => {
+
+  it('logs the user id and both phones when the undo fails too', async () => {
     failAuth = true
     const failingUndo: AdminUsersDeps = {
       ...deps,
       async callerRpc(jwt, fn, args) {
-        // The undo is the admin_set_username call made after the Auth update.
-        if (fn === 'admin_set_username' && authUpdates.length > 0) throw new Error('db is down')
+        // The undo is the admin_set_phone call made after the Auth update.
+        if (fn === 'admin_set_phone' && authUpdates.length > 0) throw new Error('db is down')
         return deps.callerRpc(jwt, fn, args)
       },
     }
@@ -292,9 +294,9 @@ describe('set_username', () => {
     try {
       const res = await handleAdminUsers(
         request(tokenFor(SEED.admin), {
-          action: 'set_username',
+          action: 'set_phone',
           user_id: SEED.meera,
-          username: 'Meera_S',
+          phone: '9123456789',
         }),
         failingUndo,
       )
@@ -302,14 +304,14 @@ describe('set_username', () => {
       const undoLog = log.mock.calls.map((c) => c.map(String).join(' ')).find((l) => /undo failed/.test(l))
       expect(undoLog).toBeDefined()
       expect(undoLog).toContain(SEED.meera)
-      expect(undoLog).toContain('meera_s')
-      expect(undoLog).toMatch(/\bmeera\b/)
+      expect(undoLog).toContain('9123456789')
+      expect(undoLog).toContain(SEED_PHONES.meera)
     } finally {
       log.mockRestore()
     }
-    // The profile is left on the new name with the old email: what the log is for.
-    expect(await profile(SEED.meera)).toMatchObject({ username: 'meera_s' })
-    expect((await authUser(SEED.meera)).email).toBe('meera@residents.invalid')
+    // The profile is left on the new phone with the old email: what the log is for.
+    expect(await profile(SEED.meera)).toMatchObject({ phone: '9123456789' })
+    expect((await authUser(SEED.meera)).email).toBe(MEERA_EMAIL)
   })
 })
 
@@ -318,8 +320,8 @@ describe('set_password', () => {
     expect(
       await asAdmin({ action: 'set_password', user_id: SEED.arjun, password: 'new-pass-2' }),
     ).toMatchObject({ status: 200, body: { ok: true } })
-    expect(await checkPassword('arjun@residents.invalid', 'new-pass-2')).toBe(SEED.arjun)
-    expect(await checkPassword('arjun@residents.invalid', SEED_PASSWORD)).toBeNull()
+    expect(await checkPassword(ARJUN_EMAIL, 'new-pass-2')).toBe(SEED.arjun)
+    expect(await checkPassword(ARJUN_EMAIL, SEED_PASSWORD)).toBeNull()
   })
 
   it('refuses a password under 6 characters with 400 password_too_short', async () => {
@@ -327,7 +329,7 @@ describe('set_password', () => {
       await asAdmin({ action: 'set_password', user_id: SEED.arjun, password: 'abc' }),
     ).toMatchObject({ status: 400, body: { error: 'password_too_short' } })
     expect(authUpdates).toEqual([])
-    expect(await checkPassword('arjun@residents.invalid', SEED_PASSWORD)).toBe(SEED.arjun)
+    expect(await checkPassword(ARJUN_EMAIL, SEED_PASSWORD)).toBe(SEED.arjun)
   })
 
   it('refuses a password over 72 bytes (the bcrypt limit) with 400 password_too_long', async () => {
@@ -342,7 +344,7 @@ describe('set_password', () => {
     expect(
       await asAdmin({ action: 'set_password', user_id: SEED.arjun, password: 'new-pass-2' }),
     ).toMatchObject({ status: 500, body: { error: 'internal' } })
-    expect(await checkPassword('arjun@residents.invalid', SEED_PASSWORD)).toBe(SEED.arjun)
+    expect(await checkPassword(ARJUN_EMAIL, SEED_PASSWORD)).toBe(SEED.arjun)
   })
 
   it('a 401 from the service-key Auth call is a 500, not the caller being unauthorized', async () => {

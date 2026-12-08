@@ -55,8 +55,8 @@ export default function ResidentDetailPage() {
     setResident(r)
     if (r) {
       setName(r.full_name)
-      setApartment(r.apartment)
-      setUsernameDraft(r.username)
+      setApartment(r.address ?? '')
+      setUsernameDraft(r.phone)
     }
   }, [])
 
@@ -118,7 +118,7 @@ export default function ResidentDetailPage() {
           <StatusBadges p={resident} />
         </div>
         <p className="break-all text-sm text-stone-600">
-          {resident.apartment} · @{resident.username}
+          {resident.address} · {resident.phone}
         </p>
       </div>
 

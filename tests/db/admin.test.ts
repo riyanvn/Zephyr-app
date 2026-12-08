@@ -64,7 +64,7 @@ async function adminOrders(from?: string | null, to?: string | null): Promise<(R
 
 async function profile(id: string) {
   const { rows } = await asAdminDb((db) =>
-    db.query('select full_name, apartment, role, active from public.profiles where id = $1', [id]),
+    db.query('select full_name, address, role, active from public.profiles where id = $1', [id]),
   )
   return rows[0]
 }
@@ -282,9 +282,15 @@ describe('paid and refunded', () => {
 })
 
 describe('admin_update_profile', () => {
-  it('stores the full name trimmed and the apartment normalised', async () => {
-    await call('admin_update_profile', [SEED.meera, ' Meera S ', '4-b'])
-    expect(await profile(SEED.meera)).toMatchObject({ full_name: 'Meera S', apartment: '4B' })
+  it('stores the full name and address trimmed', async () => {
+    await call('admin_update_profile', [SEED.meera, ' Meera S ', '  12 Lake Road '])
+    expect(await profile(SEED.meera)).toMatchObject({ full_name: 'Meera S', address: '12 Lake Road' })
+  })
+
+  it.each(['', '   ', null])('clears the address for %j', async (address) => {
+    await call('admin_update_profile', [SEED.meera, 'Meera S', '12 Lake Road'])
+    await call('admin_update_profile', [SEED.meera, 'Meera S', address])
+    expect(await profile(SEED.meera)).toMatchObject({ full_name: 'Meera S', address: null })
   })
 
   it.each([
@@ -292,22 +298,15 @@ describe('admin_update_profile', () => {
     ['   ', 'invalid_full_name'],
     [null, 'invalid_full_name'],
   ])('refuses full name %j', async (name, code) => {
-    await expect(call('admin_update_profile', [SEED.meera, name, '4B'])).rejects.toMatchObject(
+    await expect(call('admin_update_profile', [SEED.meera, name, 'Somewhere'])).rejects.toMatchObject(
       p0001(code),
     )
-    expect(await profile(SEED.meera)).toMatchObject({ full_name: 'Meera Nair', apartment: '4B' })
-  })
-
-  it.each(['', ' - ', null])('refuses apartment %j', async (apt) => {
-    await expect(call('admin_update_profile', [SEED.meera, 'Meera S', apt])).rejects.toMatchObject(
-      p0001('invalid_apartment'),
-    )
-    expect(await profile(SEED.meera)).toMatchObject({ full_name: 'Meera Nair', apartment: '4B' })
+    expect(await profile(SEED.meera)).toMatchObject({ full_name: 'Meera Nair', address: null })
   })
 
   it('refuses a missing profile', async () => {
     await expect(
-      call('admin_update_profile', ['a0000000-0000-4000-8000-0000000000ff', 'X', '1A']),
+      call('admin_update_profile', ['a0000000-0000-4000-8000-0000000000ff', 'X', null]),
     ).rejects.toMatchObject(p0001('profile_not_found'))
   })
 })
@@ -366,7 +365,7 @@ describe('admin_set_role', () => {
 })
 
 describe('admin_orders', () => {
-  it('returns all orders newest first with resident name, apartment and items', async () => {
+  it('returns all orders newest first with customer name, phone and items', async () => {
     const a = await placeOrder(SEED.meera, [
       [chutney, 1],
       [pickle, 2],
@@ -378,7 +377,6 @@ describe('admin_orders', () => {
     expect(rows.map((r) => r.id)).toEqual([b, a])
     expect(Object.keys(rows[0]).sort()).toEqual(
       [
-        'apartment',
         'created_at',
         'customer_id',
         'full_name',
@@ -388,8 +386,8 @@ describe('admin_orders', () => {
         'refund_due',
         'refunded',
         'status',
+        'phone',
         'total_paise',
-        'username',
       ].sort(),
     )
     expect(rows[0]).toMatchObject({
@@ -399,16 +397,14 @@ describe('admin_orders', () => {
       refunded: false,
       refund_due: false,
       customer_id: SEED.arjun,
-      username: 'arjun',
+      phone: '9000000003',
       full_name: 'Arjun Rao',
-      apartment: '2A',
       items: [{ product_id: pickle, product_name: 'Mango Pickle', unit_price_paise: 18000, quantity: 1 }],
     })
     expect(rows[1]).toMatchObject({
       customer_id: SEED.meera,
-      username: 'meera',
+      phone: '9000000002',
       full_name: 'Meera Nair',
-      apartment: '4B',
       paid: false,
       total_paise: 2 * 18000 + 9050,
       items: [

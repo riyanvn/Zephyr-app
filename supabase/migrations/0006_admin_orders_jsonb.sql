@@ -9,7 +9,7 @@
 --
 -- Same name, arguments, element shape and order (newest first) as before:
 --   [{ id, created_at, status, total_paise, paid, refunded, refund_due,
---      customer_id, username, full_name, apartment,
+--      customer_id, full_name, phone,
 --      items: [{ product_id, product_name, unit_price_paise, quantity }] }]
 -- The date range is on created_at: p_from inclusive, p_to exclusive; null
 -- means open. Raises P0001 not_admin for anyone but an active admin.
@@ -37,9 +37,8 @@ begin
                 'refunded', coalesce(a.refunded, false),
                 'refund_due', o.status = 'cancelled' and coalesce(a.paid, false) and not coalesce(a.refunded, false),
                 'customer_id', o.customer_id,
-                'username', p.username,
                 'full_name', p.full_name,
-                'apartment', p.apartment,
+                'phone', p.phone,
                 'items', coalesce(
                   (select jsonb_agg(
                             jsonb_build_object(

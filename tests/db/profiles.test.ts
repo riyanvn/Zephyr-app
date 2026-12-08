@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { asAdminDb, asAnon, asUser, resetDb, SEED, signUpUser } from './helpers'
-import { usernameToEmail } from '../../src/lib/auth'
+import { asAdminDb, asAnon, asUser, resetDb, SEED, SEED_PHONES, signUpUser } from './helpers'
+import { phoneToEmail } from '../../src/lib/auth'
+import { PHONE_CASES } from '../phone-cases'
 
 beforeEach(async () => {
   await resetDb()
 })
 
-function signUp(username: string, full_name: string, apartment: string) {
-  return signUpUser(usernameToEmail(username), 'pass-123', { username, full_name, apartment })
+// supabase.auth.signUp({ email: phoneToEmail(phone), password, options: { data } })
+function signUp(phone: string, full_name: string, extra: Record<string, unknown> = {}) {
+  return signUpUser(phoneToEmail(phone), 'pass-123', { phone, full_name, ...extra })
 }
 
 async function profile(id: string) {
@@ -17,89 +19,95 @@ async function profile(id: string) {
   })
 }
 
-describe('normalize_apartment', () => {
-  it('uppercases and strips spaces and hyphens', async () => {
-    const { rows } = await asAdminDb((db) =>
-      db.query(`select public.normalize_apartment('4 b') as a,
-                       public.normalize_apartment('a-102') as b,
-                       public.normalize_apartment('4-B') as c`),
-    )
-    expect(rows[0]).toEqual({ a: '4B', b: 'A102', c: '4B' })
+describe('normalize_phone (same table as normalizePhone in tests/unit/helpers.test.ts)', () => {
+  it.each(PHONE_CASES)('normalize_phone(%j) is %j', async (input, expected) => {
+    const { rows } = await asAnon((db) => db.query('select public.normalize_phone($1) as v', [input]))
+    expect(rows[0].v).toBe(expected)
+  })
+
+  it('is null for null', async () => {
+    const { rows } = await asAdminDb((db) => db.query('select public.normalize_phone(null) as v'))
+    expect(rows[0].v).toBeNull()
   })
 })
 
 describe('sign-up trigger', () => {
-  it('stores the username trimmed and lowercase', async () => {
-    const id = await signUpUser('neha@residents.invalid', 'pass-123', {
-      username: ' Neha ',
-      full_name: 'Neha S',
-      apartment: '3 c',
+  it('stores the phone as 10 digits, the name trimmed, and no address', async () => {
+    const id = await signUpUser('9876543210@residents.invalid', 'pass-123', {
+      phone: '+91 98765-43210',
+      full_name: ' Neha S ',
     })
     expect(await profile(id)).toMatchObject({
-      username: 'neha',
+      phone: '9876543210',
       full_name: 'Neha S',
-      apartment: '3C',
+      address: null,
       role: 'resident',
       active: true,
+      signup_dismissed: false,
     })
   })
 
-  it('rejects an invalid username', async () => {
-    await expect(signUp('me', 'Me', '1A')).rejects.toThrow(/username/)
-    await expect(signUp('bad name', 'Bad', '1A')).rejects.toThrow(/username/)
-    await expect(signUp('a'.repeat(21), 'Long', '1A')).rejects.toThrow(/username/)
+  it('stores the address trimmed; a blank address is null', async () => {
+    const a = await signUp('9876543210', 'Neha S', { address: '  12 Lake Road  ' })
+    expect(await profile(a)).toMatchObject({ address: '12 Lake Road' })
+    const b = await signUp('9876543211', 'Ravi K', { address: '   ' })
+    expect(await profile(b)).toMatchObject({ address: null })
   })
 
-  it('rejects a missing username', async () => {
+  it('has no username or apartment column', async () => {
+    const row = await profile(SEED.meera)
+    expect(row).not.toHaveProperty('username')
+    expect(row).not.toHaveProperty('apartment')
+  })
+
+  it.each([['12345'], ['5876543210'], ['']])('rejects the phone %j with invalid_phone', async (phone) => {
     await expect(
-      signUpUser('nobody@residents.invalid', 'pass-123', { full_name: 'No One', apartment: '1A' }),
-    ).rejects.toThrow(/username/)
+      signUpUser(`${phone}@residents.invalid`, 'pass-123', { phone, full_name: 'Bad' }),
+    ).rejects.toThrow(/invalid_phone/)
   })
 
-  it('rejects an empty full name', async () => {
-    await expect(signUp('neha', '   ', '1A')).rejects.toThrow(/full name/)
+  it('rejects a missing phone', async () => {
+    await expect(
+      signUpUser('9876543210@residents.invalid', 'pass-123', { full_name: 'No Phone' }),
+    ).rejects.toThrow(/invalid_phone/)
   })
 
-  it('rejects an apartment that is empty after normalising', async () => {
-    await expect(signUp('neha', 'Neha S', '  - ')).rejects.toThrow(/apartment/)
+  it('rejects a blank full name', async () => {
+    await expect(signUp('9876543210', '   ')).rejects.toThrow(/full name/)
   })
 
   it('always creates a resident, even if the metadata asks for admin', async () => {
-    const id = await signUpUser(usernameToEmail('sneaky'), 'pass-123', {
-      username: 'sneaky',
-      full_name: 'Sneaky',
-      apartment: '5A',
-      role: 'admin',
-      active: false,
-    })
+    const id = await signUp('9876543210', 'Sneaky', { role: 'admin', active: false })
     expect(await profile(id)).toMatchObject({ role: 'resident', active: true })
   })
 
-  it('rejects a username that differs from a taken one only by case or spaces', async () => {
-    // meera is in the seed. The client builds the same email for ' Meera ', so
-    // auth.users' unique email refuses it first.
-    await expect(signUp(' Meera ', 'Other Meera', '9A')).rejects.toThrow(/users_email_key/)
+  it('refuses a phone already taken, typed in another format', async () => {
+    // The client builds the same email for '+91 90000 00002', so auth.users'
+    // unique email refuses it first.
+    await expect(signUp('+91 90000 00002', 'Other Meera')).rejects.toThrow(/users_email_key/)
 
-    // Mid username change the profile moves first and the auth email follows
+    // Mid phone change the profile moves first and the auth email follows
     // (0005_accounts.sql). In that gap the email is free but the profile
-    // check still refuses the username.
+    // check still refuses the phone.
     await asUser(SEED.admin, (db) =>
-      db.query(`select public.admin_set_username($1, 'meera_s')`, [SEED.meera]),
+      db.query(`select public.admin_set_phone($1, '9123456789')`, [SEED.meera]),
     )
-    await expect(signUp(' Meera_S ', 'Other Meera', '9A')).rejects.toThrow(/username_taken/)
+    await expect(signUp('0 91234 56789', 'Other Meera')).rejects.toThrow(/phone_taken/)
 
     const { rows } = await asAdminDb((db) =>
-      db.query(`select count(*)::int as n from public.profiles where username = 'meera_s'`),
+      db.query(`select count(*)::int as n from public.profiles where phone = '9123456789'`),
     )
     expect(rows[0].n).toBe(1)
   })
 
-  it('rejects an email that is not the internal email of the username', async () => {
+  it('rejects an email that is not the internal email of the phone', async () => {
     await expect(
-      signUpUser('someone@example.com', 'pass-123', {
-        username: 'someone',
+      signUpUser('someone@example.com', 'pass-123', { phone: '9876543210', full_name: 'Some One' }),
+    ).rejects.toThrow(/email/)
+    await expect(
+      signUpUser('9876543211@residents.invalid', 'pass-123', {
+        phone: '9876543210',
         full_name: 'Some One',
-        apartment: '1A',
       }),
     ).rejects.toThrow(/email/)
   })
@@ -110,18 +118,26 @@ describe('sign-up trigger', () => {
   })
 })
 
-describe('username_available', () => {
-  it('is case- and space-insensitive and callable by anon', async () => {
+describe('phone_available', () => {
+  it('accepts any format, is false for invalid input, and is callable by anon', async () => {
     const rows = await asAnon(async (db) => {
       const { rows } = await db.query(
-        `select public.username_available('MEERA') as meera,
-                public.username_available(' meera ') as spaced,
-                public.username_available('newbie') as newbie,
-                public.username_available('no') as invalid`,
+        `select public.phone_available('9000000002') as meera,
+                public.phone_available('+91 90000-00002') as spaced,
+                public.phone_available('9876543210') as free,
+                public.phone_available('12345') as invalid,
+                public.phone_available(null) as missing`,
       )
       return rows[0]
     })
-    expect(rows).toEqual({ meera: false, spaced: false, newbie: true, invalid: false })
+    expect(rows).toEqual({ meera: false, spaced: false, free: true, invalid: false, missing: false })
+  })
+
+  it('is callable by a signed-in user', async () => {
+    const { rows } = await asUser(SEED.meera, (db) =>
+      db.query(`select public.phone_available('9876543210') as v`),
+    )
+    expect(rows[0].v).toBe(true)
   })
 })
 
@@ -164,10 +180,11 @@ describe('profiles RLS', () => {
     })
   })
 
-  it('does not let a resident change their role or apartment', async () => {
+  it('does not let a resident change their role, phone or address', async () => {
     for (const sql of [
       `update public.profiles set role = 'admin'`,
-      `update public.profiles set apartment = '9Z'`,
+      `update public.profiles set phone = '9123456789'`,
+      `update public.profiles set address = 'Elsewhere'`,
     ]) {
       // UPDATE is revoked from authenticated, so this is a permission error
       // rather than a silent 0-row update. Either way nothing may change.
@@ -175,15 +192,15 @@ describe('profiles RLS', () => {
         code: '42501',
       })
     }
-    expect(await profile(SEED.meera)).toMatchObject({ role: 'resident', apartment: '4B' })
+    expect(await profile(SEED.meera)).toMatchObject({ role: 'resident', phone: SEED_PHONES.meera })
   })
 
   it('does not let a resident insert or delete profiles', async () => {
     await expect(
       asUser(SEED.meera, (db) =>
         db.query(
-          `insert into public.profiles (id, username, full_name, apartment)
-           values ($1, 'ghost', 'Ghost', '1A')`,
+          `insert into public.profiles (id, full_name, phone)
+           values ($1, 'Ghost', '9123456789')`,
           [SEED.meera],
         ),
       ),
@@ -196,14 +213,15 @@ describe('profiles RLS', () => {
 })
 
 describe('seed', () => {
-  it('creates admin, meera and arjun with the expected profiles', async () => {
+  it('creates admin, meera and arjun with the expected phones and roles', async () => {
     const { rows } = await asAdminDb((db) =>
-      db.query(`select id, username, apartment, role from public.profiles order by username`),
+      db.query(`select id, full_name, phone, role from public.profiles order by phone`),
     )
     expect(rows).toEqual([
-      { id: SEED.admin, username: 'admin', apartment: expect.any(String), role: 'admin' },
-      { id: SEED.arjun, username: 'arjun', apartment: '2A', role: 'resident' },
-      { id: SEED.meera, username: 'meera', apartment: '4B', role: 'resident' },
+      { id: SEED.admin, full_name: 'Admin', phone: '9000000001', role: 'admin' },
+      { id: SEED.meera, full_name: 'Meera Nair', phone: '9000000002', role: 'resident' },
+      { id: SEED.arjun, full_name: 'Arjun Rao', phone: '9000000003', role: 'resident' },
     ])
+    expect(SEED_PHONES).toEqual({ admin: '9000000001', meera: '9000000002', arjun: '9000000003' })
   })
 })

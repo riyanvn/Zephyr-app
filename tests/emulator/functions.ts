@@ -27,10 +27,10 @@ function adminUsersDeps(ctx: Ctx): AdminUsersDeps {
     async callerProfile(jwt, userId) {
       const { data, error, status } = await asCaller(jwt)
         .from('profiles')
-        .select('username, active')
+        .select('phone, active')
         .eq('id', userId)
       if (error) throw { status, code: error.code, message: error.message }
-      return (data[0] as { username: string; active: boolean } | undefined) ?? null
+      return (data[0] as { phone: string; active: boolean } | undefined) ?? null
     },
     async updateAuthUser(userId, attrs) {
       const { error } = await service.auth.admin.updateUserById(userId, attrs)

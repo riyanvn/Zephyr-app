@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ErrorNote } from '../../components/Layout'
-import { compareApartments } from '../../lib/apartments'
 import type { Profile } from '../../lib/auth'
 import { friendlyError } from '../../lib/errors'
 import { fetchResidents } from './adminApi'
@@ -34,8 +33,8 @@ export default function ResidentsPage() {
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (residents ?? [])
-      .filter((r) => !q || r.full_name.toLowerCase().includes(q) || r.username.includes(q) || r.apartment.toLowerCase().includes(q))
-      .sort((a, b) => compareApartments(a.apartment, b.apartment) || a.full_name.localeCompare(b.full_name))
+      .filter((r) => !q || r.full_name.toLowerCase().includes(q) || r.phone.includes(q))
+      .sort((a, b) => a.full_name.localeCompare(b.full_name))
   }, [residents, search])
 
   return (
@@ -63,7 +62,7 @@ export default function ResidentsPage() {
               <div className="min-w-0">
                 <p className="break-words font-semibold">{r.full_name}</p>
                 <p className="break-all text-sm text-stone-600">
-                  {r.apartment} · @{r.username}
+                  {r.phone}
                 </p>
               </div>
               <StatusBadges p={r} />

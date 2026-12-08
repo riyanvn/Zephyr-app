@@ -1,42 +1,42 @@
--- Account changes made by an admin: username and active state.
+-- Account changes made by an admin: phone and active state.
 --
 -- These are called by the admin-users Edge Function with the caller's own
 -- JWT, so the admin check is the same is_admin() as everywhere else. The
 -- function then updates Supabase Auth with the service key (the login email
--- for a new username, the ban for an inactive account). Passwords change in
+-- for a new phone, the ban for an inactive account). Passwords change in
 -- Auth only and have no function here.
 --
--- The login email of every account is <profiles.username>@residents.invalid.
+-- The login email of every account is <profiles.phone>@residents.invalid.
 -- The trigger at the end keeps it that way: any change of auth.users.email to
--- something else is refused, including a resident calling
--- supabase.auth.updateUser({ email }). So a username change writes the
--- profile first and the auth email second.
+-- something else is refused, including a customer calling
+-- supabase.auth.updateUser({ email }). So a phone change writes the profile
+-- first and the auth email second.
 --
 -- Errors for the app are raised with errcode P0001 and one of these messages:
 --   not_admin
---   invalid_username
---   username_taken
+--   invalid_phone
+--   phone_taken
 --   invalid_flag
 --   profile_not_found
 --   cannot_deactivate_self
 --   last_admin
---   email_must_match_username   (from the auth.users trigger)
+--   email_must_match_phone   (from the auth.users trigger)
 
--- admin_set_username ----------------------------------------------------------
--- Same rules as sign-up: trimmed, lowercased, ^[a-z0-9_]{3,20}$, unique.
--- Returns the stored username.
-create function public.admin_set_username(p_user_id uuid, p_username text) returns text
+-- admin_set_phone -------------------------------------------------------------
+-- Same rules as sign-up: any format normalize_phone accepts, unique.
+-- Returns the stored 10-digit phone.
+create function public.admin_set_phone(p_user_id uuid, p_phone text) returns text
 language plpgsql security definer
 set search_path = ''
 as $$
 declare
-  v_username text := lower(btrim(coalesce(p_username, '')));
+  v_phone text := public.normalize_phone(p_phone);
 begin
   if not public.is_admin() then
     raise exception using errcode = 'P0001', message = 'not_admin';
   end if;
-  if v_username !~ '^[a-z0-9_]{3,20}$' then
-    raise exception using errcode = 'P0001', message = 'invalid_username';
+  if v_phone is null then
+    raise exception using errcode = 'P0001', message = 'invalid_phone';
   end if;
 
   perform 1 from public.profiles p where p.id = p_user_id for update;
@@ -45,20 +45,20 @@ begin
   end if;
 
   if exists (
-    select 1 from public.profiles p where p.username = v_username and p.id <> p_user_id
+    select 1 from public.profiles p where p.phone = v_phone and p.id <> p_user_id
   ) then
-    raise exception using errcode = 'P0001', message = 'username_taken';
+    raise exception using errcode = 'P0001', message = 'phone_taken';
   end if;
 
   begin
-    update public.profiles set username = v_username where id = p_user_id;
+    update public.profiles set phone = v_phone where id = p_user_id;
   exception
     -- Someone else took it between the check and the update.
     when unique_violation then
-      raise exception using errcode = 'P0001', message = 'username_taken';
+      raise exception using errcode = 'P0001', message = 'phone_taken';
   end;
 
-  return v_username;
+  return v_phone;
 end
 $$;
 
@@ -122,17 +122,17 @@ begin
 end
 $$;
 
--- Login email follows the username --------------------------------------------
+-- Login email follows the phone -----------------------------------------------
 -- Security definer because GoTrue's database role cannot read public.profiles.
-create function public.enforce_email_matches_username() returns trigger
+create function public.enforce_email_matches_phone() returns trigger
 language plpgsql security definer
 set search_path = ''
 as $$
 begin
   if new.email is null or lower(new.email) is distinct from (
-    select p.username || '@residents.invalid' from public.profiles p where p.id = new.id
+    select p.phone || '@residents.invalid' from public.profiles p where p.id = new.id
   ) then
-    raise exception using errcode = 'P0001', message = 'email_must_match_username';
+    raise exception using errcode = 'P0001', message = 'email_must_match_phone';
   end if;
   return new;
 end
@@ -142,11 +142,11 @@ create trigger on_auth_user_email_change
   before update of email on auth.users
   for each row
   when (new.email is distinct from old.email)
-  execute function public.enforce_email_matches_username();
+  execute function public.enforce_email_matches_phone();
 
 -- Grants ----------------------------------------------------------------------
-revoke execute on function public.enforce_email_matches_username() from public, anon, authenticated;
-revoke execute on function public.admin_set_username(uuid, text) from public, anon;
+revoke execute on function public.enforce_email_matches_phone() from public, anon, authenticated;
+revoke execute on function public.admin_set_phone(uuid, text) from public, anon;
 revoke execute on function public.admin_set_active(uuid, boolean) from public, anon;
-grant execute on function public.admin_set_username(uuid, text) to authenticated;
+grant execute on function public.admin_set_phone(uuid, text) to authenticated;
 grant execute on function public.admin_set_active(uuid, boolean) to authenticated;

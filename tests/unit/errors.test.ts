@@ -20,13 +20,12 @@ describe('friendlyError', () => {
     ['refund_not_applicable', 'A refund does not apply to this order'],
     ['last_admin', 'There must be at least one active admin'],
     ['cannot_deactivate_self', 'You cannot switch off your own account'],
-    ['username_taken', 'That username is taken'],
-    ['invalid_username', 'Username must be 3 to 20 letters, numbers or underscores'],
+    ['phone_taken', 'An account with this number already exists'],
+    ['invalid_phone', 'Enter a 10-digit mobile number'],
     ['password_too_short', 'Password must be at least 6 characters'],
     ['password_too_long', 'Password is too long. Use at most 72 characters.'],
     ['invalid_full_name', 'Please enter your name'],
-    ['invalid_apartment', 'Please enter your apartment'],
-    ['invalid_credentials', 'Wrong username or password'],
+    ['invalid_credentials', 'Wrong phone number or password'],
     ['user_banned', SWITCHED_OFF],
   ])('maps %s', (code, text) => {
     expect(friendlyError(code)).toBe(text)
@@ -42,15 +41,15 @@ describe('friendlyError', () => {
 
   it('reads AuthError code before message', () => {
     expect(friendlyError({ code: 'invalid_credentials', message: 'Invalid login credentials' })).toBe(
-      'Wrong username or password',
+      'Wrong phone number or password',
     )
     expect(friendlyError({ code: 'user_banned', message: 'User is banned' })).toBe(SWITCHED_OFF)
-    expect(friendlyError({ message: 'Invalid login credentials' })).toBe('Wrong username or password')
+    expect(friendlyError({ message: 'Invalid login credentials' })).toBe('Wrong phone number or password')
   })
 
   it('maps sign-up failures', () => {
     expect(friendlyError({ code: 'user_already_exists', message: 'User already registered' })).toBe(
-      'That username is taken',
+      'An account with this number already exists',
     )
     expect(friendlyError({ code: 'weak_password', message: 'Password should be at least 6 characters' })).toBe(
       'Password must be at least 6 characters',
@@ -60,13 +59,19 @@ describe('friendlyError', () => {
   it('reads the JSON body of a FunctionsHttpError', () => {
     const e = { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: { error: 'last_admin' } }
     expect(friendlyError(e)).toBe('There must be at least one active admin')
-    const nested = { message: 'Edge Function returned a non-2xx status code', context: { body: { error: 'username_taken' } } }
-    expect(friendlyError(nested)).toBe('That username is taken')
+    const nested = { message: 'Edge Function returned a non-2xx status code', context: { body: { error: 'phone_taken' } } }
+    expect(friendlyError(nested)).toBe('An account with this number already exists')
   })
 
   it('reads the Response of a FunctionsHttpError via parsed body', () => {
     const e = { message: 'x', context: { error: { message: 'not_admin' } } }
     expect(friendlyError(e)).toBe('Only admins can do that')
+  })
+
+  it('no longer knows the v1 username and apartment codes', () => {
+    for (const code of ['username_taken', 'invalid_username', 'invalid_apartment']) {
+      expect(friendlyError(code)).toBe(GENERIC)
+    }
   })
 
   it('handles plain strings, nulls and unknowns', () => {
@@ -92,7 +97,7 @@ describe('friendlyError', () => {
   })
 
   it('friendlyErrorAsync passes other errors through', async () => {
-    expect(await friendlyErrorAsync({ code: 'invalid_credentials', message: 'x' })).toBe('Wrong username or password')
+    expect(await friendlyErrorAsync({ code: 'invalid_credentials', message: 'x' })).toBe('Wrong phone number or password')
     expect(await friendlyErrorAsync(null)).toBe(GENERIC)
   })
 })

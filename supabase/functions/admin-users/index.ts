@@ -29,7 +29,7 @@ const deps: AdminUsersDeps = {
   async callerProfile(jwt, userId) {
     const { data, error, status } = await asCaller(jwt)
       .from('profiles')
-      .select('username, active')
+      .select('phone, active')
       .eq('id', userId)
     if (error) throw { status, code: error.code, message: error.message }
     return data[0] ?? null
