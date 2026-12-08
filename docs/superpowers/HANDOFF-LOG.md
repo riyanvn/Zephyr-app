@@ -91,3 +91,17 @@
   - `npm run test:e2e` — 35 passed (0 failed across `admin-manage`, `admin-orders`, `auth`, `mobile-shop`, `shop`, `pwa`)
   - `npm run build` — passed
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
+## 2026-12-09 — Task 7: README, backup guard, and dead-code cleanup
+
+- **What I did:**
+  - Deleted dead `src/lib/apartments.ts` and removed its `compareApartments` unit test from `tests/unit/helpers.test.ts`.
+  - Added `if: github.event.repository.private` to `.github/workflows/backup.yml` (per `ledger-v2.md` ruling) and verified with a new test in `tests/unit/backup-workflow.test.ts`.
+  - Rewrote `README.md` for v2 (phone sign-up/login, delivery groups, master products with shared stock and per-group prices, new-customer alert, everyday admin tasks, private-repo backup guard, and v2 go-live checks).
+- **Tests run:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npm run test:db` — 8 files, 252 passed
+  - `npm run test:emulator` — 1 file, 36 passed
+  - `npm run test:e2e` — 35 passed (0 failed)
+  - `npm run build` — passed (`tsc -b && vite build`)
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)

@@ -13,6 +13,10 @@ describe('backup workflow', () => {
     expect(wf.on).toHaveProperty('workflow_dispatch')
   })
 
+  it('runs only when the repository is private', () => {
+    expect(wf.jobs.backup.if).toBe('github.event.repository.private')
+  })
+
   it('dumps with the SUPABASE_DB_URL secret in custom format, no owners', () => {
     expect(text).toContain('secrets.SUPABASE_DB_URL')
     expect(text).toContain('pg_dump "$SUPABASE_DB_URL" --no-owner --format=custom')

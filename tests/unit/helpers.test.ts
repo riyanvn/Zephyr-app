@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isPasswordTooLong, isValidPhone, normalizePhone, phoneToEmail, signUp } from '../../src/lib/auth'
 import { formatIST, formatRupees } from '../../src/lib/format'
-import { compareApartments } from '../../src/lib/apartments'
 import { PHONE_CASES } from '../phone-cases'
 
 describe('isPasswordTooLong (bcrypt and GoTrue stop at 72 bytes)', () => {
@@ -52,17 +51,5 @@ describe('formatIST', () => {
     const s = formatIST('2026-12-08T18:45:00Z')
     expect(s).toContain('9 Dec 2026')
     expect(s).toContain('12:15 am')
-  })
-})
-
-describe('compareApartments', () => {
-  it('sorts numerically aware', () => {
-    expect(['10A', '2A', '2B', 'A101', '1'].sort(compareApartments)).toEqual([
-      '1',
-      '2A',
-      '2B',
-      '10A',
-      'A101',
-    ])
   })
 })
