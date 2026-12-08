@@ -4,6 +4,9 @@ import AdminLayout from './features/admin/AdminLayout'
 import ByApartmentPage from './features/admin/ByApartmentPage'
 import ByProductPage from './features/admin/ByProductPage'
 import OrdersPage from './features/admin/OrdersPage'
+import ProductsAdminPage from './features/admin/ProductsAdminPage'
+import ResidentDetailPage from './features/admin/ResidentDetailPage'
+import ResidentsPage from './features/admin/ResidentsPage'
 import { AuthProvider } from './features/auth/AuthProvider'
 import LoginPage from './features/auth/LoginPage'
 import { RequireRole } from './features/auth/RequireRole'
@@ -36,6 +39,9 @@ export default function App() {
             <Route path="orders" element={<OrdersPage />} />
             <Route path="by-apartment" element={<ByApartmentPage />} />
             <Route path="by-product" element={<ByProductPage />} />
+            <Route path="products" element={<ProductsAdminPage />} />
+            <Route path="residents" element={<ResidentsPage />} />
+            <Route path="residents/:id" element={<ResidentDetailPage />} />
           </Route>
           <Route path="/admin/*" element={<Navigate to="/admin/orders" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

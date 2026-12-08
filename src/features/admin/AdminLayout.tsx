@@ -8,7 +8,7 @@ import { fetchAdminOrders } from './adminApi'
 import { AdminContext } from './adminContext'
 
 const tab = ({ isActive }: { isActive: boolean }) =>
-  `flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-lg px-2 text-sm font-semibold ${
+  `flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg px-2 text-sm font-semibold ${
     isActive
       ? 'bg-emerald-800 text-white'
       : 'bg-white text-stone-800 ring-1 ring-stone-300 active:bg-stone-100'
@@ -42,6 +42,8 @@ const EMPTY: Filters = {
 export default function AdminLayout() {
   const { pathname } = useLocation()
   const isList = pathname === '/admin/orders'
+  // Products and Residents have no order list, so the order search, filters and loading stay out of the way.
+  const ordersView = !/^\/admin\/(products|residents)/.test(pathname)
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [panelOpen, setPanelOpen] = useState(false)
   const [includeAll, setIncludeAll] = useState(false)
@@ -120,18 +122,28 @@ export default function AdminLayout() {
 
   return (
     <Layout>
-      <nav aria-label="Admin" className="mb-4 flex gap-2">
-        <NavLink to="/admin/orders" end className={tab}>
+      <nav aria-label="Admin" className="mb-4 grid grid-cols-6 gap-2">
+        <NavLink to="/admin/orders" end className={(s) => `${tab(s)} col-span-2`}>
           Orders
         </NavLink>
-        <NavLink to="/admin/by-apartment" className={tab}>
+        <NavLink to="/admin/by-apartment" className={(s) => `${tab(s)} col-span-2`}>
           By apartment
         </NavLink>
-        <NavLink to="/admin/by-product" className={tab}>
+        <NavLink to="/admin/by-product" className={(s) => `${tab(s)} col-span-2`}>
           By product
+        </NavLink>
+        <NavLink to="/admin/products" className={(s) => `${tab(s)} col-span-3`}>
+          Products
+        </NavLink>
+        <NavLink to="/admin/residents" className={(s) => `${tab(s)} col-span-3`}>
+          Residents
         </NavLink>
       </nav>
 
+      {!ordersView ? (
+        <Outlet />
+      ) : (
+      <>
       <div className="mb-3 space-y-2">
         <div className="flex gap-2">
           <input
@@ -262,6 +274,8 @@ export default function AdminLayout() {
         <AdminContext.Provider value={{ orders, reload }}>
           <Outlet />
         </AdminContext.Provider>
+      )}
+      </>
       )}
     </Layout>
   )
