@@ -9,7 +9,9 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test:unit": "vitest run --project unit",
-    "test:db": "vitest run --project db"
+    "test:db": "vitest run --project db",
+    "test:emulator": "vitest run --project emulator",
+    "emulator": "tsx tests/emulator/cli.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -24,10 +26,12 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "jose": "^6.3.1",
     "oxlint": "^1.97.0",
     "pg": "^8.23.1",
     "supabase": "^3.5.0",
     "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"

@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config'
 
-// Add further projects (emulator, ...) to this array in later tasks.
+// Add further projects to this array in later tasks. db and emulator share
+// the one test database: run them one after the other, never in parallel.
 export default defineConfig({
   test: {
     projects: [
@@ -19,6 +20,17 @@ export default defineConfig({
           // Every file resets the one shared test database.
           fileParallelism: false,
           setupFiles: ['tests/db/setup.ts'],
+        },
+      },
+      {
+        test: {
+          name: 'emulator',
+          include: ['tests/emulator/**/*.test.ts'],
+          environment: 'node',
+          fileParallelism: false,
+          setupFiles: ['tests/db/setup.ts'],
+          testTimeout: 20000,
+          hookTimeout: 30000,
         },
       },
     ],

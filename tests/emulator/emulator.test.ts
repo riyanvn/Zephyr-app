@@ -1,0 +1,452 @@
+// The local Supabase emulator, driven by the real @supabase/supabase-js client
+// exactly as the app will drive real Supabase. Every assertion here is about
+// what real Supabase answers (status, error code, shape), so the browser tests
+// built on the emulator do not pass against something more permissive.
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { usernameToEmail } from '../../src/lib/auth'
+import { DATABASE_URL, resetDb, SEED, SEED_PASSWORD, SEED_PRODUCTS } from '../db/helpers'
+import { startEmulator } from './server'
+
+const JWT_SECRET = 'emulator-test-secret-at-least-32-characters-long'
+
+let emu: Awaited<ReturnType<typeof startEmulator>>
+
+function client(): SupabaseClient {
+  return createClient(emu.url, emu.anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  })
+}
+
+/** A client signed in as the given seed user. */
+async function signedIn(username: string, password = SEED_PASSWORD): Promise<SupabaseClient> {
+  const c = client()
+  const { error } = await c.auth.signInWithPassword({ email: usernameToEmail(username), password })
+  if (error) throw error
+  return c
+}
+
+beforeAll(async () => {
+  emu = await startEmulator({ port: 0, databaseUrl: DATABASE_URL, jwtSecret: JWT_SECRET })
+})
+
+afterAll(async () => {
+  await emu?.stop()
+})
+
+beforeEach(async () => {
+  await resetDb()
+})
+
+describe('auth', () => {
+  it('signs up with metadata, returns a session, and the profile is readable as the new user', async () => {
+    const zara = client()
+    const { data, error } = await zara.auth.signUp({
+      email: usernameToEmail('zara'),
+      password: 'pass-123',
+      options: { data: { username: 'zara', full_name: 'Zara K', apartment: '7 c' } },
+    })
+    expect(error).toBeNull()
+    expect(data.session).not.toBeNull()
+    expect(data.session!.token_type).toBe('bearer')
+    expect(data.user!.email).toBe('zara@residents.invalid')
+    expect(data.user!.user_metadata).toMatchObject({ username: 'zara', apartment: '7 c' })
+
+    const profiles = await zara.from('profiles').select('*')
+    expect(profiles.error).toBeNull()
+    expect(profiles.data).toHaveLength(1)
+    expect(profiles.data![0]).toMatchObject({ username: 'zara', apartment: '7C', role: 'resident' })
+  })
+
+  it('refuses a second sign-up of the same username in another case with 422 user_already_exists', async () => {
+    await client().auth.signUp({
+      email: usernameToEmail('zara'),
+      password: 'pass-123',
+      options: { data: { username: 'zara', full_name: 'Zara K', apartment: '7C' } },
+    })
+    const { data, error } = await client().auth.signUp({
+      email: usernameToEmail('Zara'),
+      password: 'pass-456',
+      options: { data: { username: 'Zara', full_name: 'Zara Two', apartment: '1A' } },
+    })
+    expect(data.session).toBeNull()
+    expect(error).toMatchObject({ status: 422, code: 'user_already_exists' })
+  })
+
+  it('hides a trigger failure behind 500 "Database error saving new user", like GoTrue', async () => {
+    // A new email but a taken username: the profile trigger raises username_taken.
+    const { data, error } = await client().auth.signUp({
+      email: usernameToEmail('meera2'),
+      password: 'pass-123',
+      options: { data: { username: 'meera', full_name: 'Not Meera', apartment: '1A' } },
+    })
+    expect(data.session).toBeNull()
+    expect(error).toMatchObject({ status: 500, message: 'Database error saving new user' })
+    expect(error!.message).not.toMatch(/username_taken/)
+  })
+
+  it('refuses a password under 6 characters with 422 weak_password', async () => {
+    const { error } = await client().auth.signUp({
+      email: usernameToEmail('zara'),
+      password: 'abc',
+      options: { data: { username: 'zara', full_name: 'Zara K', apartment: '7C' } },
+    })
+    expect(error).toMatchObject({ status: 422, code: 'weak_password' })
+  })
+
+  it('refuses a wrong password with 400 invalid_credentials, accepts the right one, and signs out', async () => {
+    const c = client()
+    const wrong = await c.auth.signInWithPassword({
+      email: usernameToEmail('meera'),
+      password: 'nope-nope',
+    })
+    expect(wrong.data.session).toBeNull()
+    expect(wrong.error).toMatchObject({ status: 400, code: 'invalid_credentials' })
+
+    const right = await c.auth.signInWithPassword({
+      email: usernameToEmail('meera'),
+      password: SEED_PASSWORD,
+    })
+    expect(right.error).toBeNull()
+    expect(right.data.user!.id).toBe(SEED.meera)
+    const token = right.data.session!.access_token
+
+    const user = await c.auth.getUser()
+    expect(user.error).toBeNull()
+    expect(user.data.user!.id).toBe(SEED.meera)
+
+    expect((await c.auth.signOut()).error).toBeNull()
+    expect((await c.auth.getSession()).data.session).toBeNull()
+    // The session is gone on the server: the old access token no longer finds it.
+    const after = await client().auth.getUser(token)
+    expect(after.data.user).toBeNull()
+    expect(after.error).not.toBeNull()
+  })
+
+  it('refreshes a session, and refuses an unknown refresh token', async () => {
+    const c = await signedIn('meera')
+    const before = (await c.auth.getSession()).data.session!
+    const { data, error } = await c.auth.refreshSession()
+    expect(error).toBeNull()
+    expect(data.session!.refresh_token).not.toBe(before.refresh_token)
+    expect(data.user!.id).toBe(SEED.meera)
+
+    const bad = await client().auth.refreshSession({ refresh_token: 'not-a-token' })
+    expect(bad.error).toMatchObject({ status: 400, code: 'refresh_token_not_found' })
+  })
+
+  it('sessions do not survive a database reset', async () => {
+    const c = await signedIn('meera')
+    const { access_token, refresh_token } = (await c.auth.getSession()).data.session!
+    await resetDb()
+    expect((await client().auth.getUser(access_token)).error).not.toBeNull()
+    const refreshed = await client().auth.refreshSession({ refresh_token })
+    expect(refreshed.error).toMatchObject({ status: 400, code: 'refresh_token_not_found' })
+  })
+
+  it('answers in the legacy error format when no API version is sent, like GoTrue', async () => {
+    const res = await fetch(`${emu.url}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: { apikey: emu.anonKey, 'content-type': 'application/json' },
+      body: JSON.stringify({ email: usernameToEmail('meera'), password: 'wrong-one' }),
+    })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({
+      code: 400,
+      error_code: 'invalid_credentials',
+      msg: 'Invalid login credentials',
+    })
+  })
+})
+
+describe('as meera (resident)', () => {
+  it('sees only shown products, in name order', async () => {
+    const meera = await signedIn('meera')
+    const { data, error, status } = await meera.from('products').select('*').order('name')
+    expect(error).toBeNull()
+    expect(status).toBe(200)
+    expect(data!.map((p) => p.name)).toEqual(['Coconut Chutney', 'Mango Pickle'])
+  })
+
+  it('selects a column list with an eq filter', async () => {
+    const meera = await signedIn('meera')
+    const { data, error } = await meera
+      .from('products')
+      .select('id, name')
+      .eq('id', SEED_PRODUCTS.pickle)
+    expect(error).toBeNull()
+    expect(data).toEqual([{ id: SEED_PRODUCTS.pickle, name: 'Mango Pickle' }])
+  })
+
+  it('places an order through rpc, sees it in my_orders, and cannot read order_admin', async () => {
+    const meera = await signedIn('meera')
+    const placed = await meera.rpc('place_order', {
+      p_items: [{ product_id: SEED_PRODUCTS.pickle, quantity: 2 }],
+    })
+    expect(placed.error).toBeNull()
+    expect(typeof placed.data).toBe('number')
+
+    const mine = await meera.rpc('my_orders')
+    expect(mine.error).toBeNull()
+    expect(mine.data).toHaveLength(1)
+    expect(mine.data[0]).toMatchObject({
+      id: placed.data,
+      status: 'pending',
+      total_paise: 36000,
+      can_cancel: true,
+    })
+    expect(mine.data[0].items).toEqual([
+      { product_name: 'Mango Pickle', unit_price_paise: 18000, quantity: 2 },
+    ])
+
+    const admin = await meera.from('order_admin').select('*')
+    expect(admin.error).toBeNull()
+    expect(admin.data).toEqual([])
+  })
+
+  it('a void rpc answers 204 with null data', async () => {
+    const meera = await signedIn('meera')
+    const placed = await meera.rpc('place_order', {
+      p_items: [{ product_id: SEED_PRODUCTS.pickle, quantity: 1 }],
+    })
+    const cancelled = await meera.rpc('cancel_my_order', { p_order_id: placed.data })
+    expect(cancelled).toMatchObject({ error: null, data: null, status: 204 })
+  })
+
+  it('surfaces a raised app error as error.message with code P0001 and status 400', async () => {
+    const meera = await signedIn('meera')
+    const { data, error, status } = await meera.rpc('place_order', {
+      p_items: [{ product_id: SEED_PRODUCTS.chutney, quantity: 5 }],
+    })
+    expect(data).toBeNull()
+    expect(status).toBe(400)
+    expect(error).toMatchObject({ code: 'P0001' })
+    expect(error!.message.startsWith('insufficient_stock:')).toBe(true)
+    expect(error!.message).toBe(`insufficient_stock:${SEED_PRODUCTS.chutney}:1`)
+  })
+
+  it('an update blocked by RLS changes nothing and returns no rows', async () => {
+    const meera = await signedIn('meera')
+    const { data, error } = await meera
+      .from('products')
+      .update({ stock: 999 })
+      .eq('id', SEED_PRODUCTS.pickle)
+      .select()
+    expect(error).toBeNull()
+    expect(data).toEqual([])
+    const check = await meera.from('products').select('stock').eq('id', SEED_PRODUCTS.pickle)
+    expect(check.data).toEqual([{ stock: 20 }])
+  })
+
+  it('an insert refused by RLS is 403 with code 42501', async () => {
+    const meera = await signedIn('meera')
+    const { error, status } = await meera
+      .from('products')
+      .insert({ name: 'Fake', price_paise: 1, stock: 1, shown: true })
+    expect(status).toBe(403)
+    expect(error).toMatchObject({ code: '42501' })
+  })
+
+  it('cannot upload a product photo: Storage answers 400 with statusCode 403', async () => {
+    const meera = await signedIn('meera')
+    const { data, error } = await meera.storage
+      .from('product-photos')
+      .upload('1/hack.png', new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }))
+    expect(data).toBeNull()
+    expect(error).toMatchObject({ status: 400, statusCode: '403' })
+    expect(error!.message).toBe('new row violates row-level security policy')
+  })
+
+  it('cannot use admin-users: 403 not_admin', async () => {
+    const meera = await signedIn('meera')
+    const { data, error } = await meera.functions.invoke('admin-users', {
+      body: { action: 'set_password', user_id: SEED.arjun, password: 'hacked-1' },
+    })
+    expect(data).toBeNull()
+    expect(error).not.toBeNull()
+    const res = (error as { context: Response }).context
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'not_admin' })
+  })
+})
+
+describe('as admin', () => {
+  it('updates stock with update().eq() and the change persists', async () => {
+    const admin = await signedIn('admin')
+    const upd = await admin
+      .from('products')
+      .update({ stock: 9 })
+      .eq('id', SEED_PRODUCTS.hidden)
+    expect(upd).toMatchObject({ error: null, status: 204 })
+
+    const { data } = await admin.from('products').select('stock').eq('id', SEED_PRODUCTS.hidden)
+    expect(data).toEqual([{ stock: 9 }])
+  })
+
+  it('inserts with .select() and gets the row back with 201; deletes it', async () => {
+    const admin = await signedIn('admin')
+    const ins = await admin
+      .from('products')
+      .insert({ name: 'Jackfruit Jam', price_paise: 25000, stock: 3, shown: false })
+      .select()
+    expect(ins.error).toBeNull()
+    expect(ins.status).toBe(201)
+    expect(ins.data).toHaveLength(1)
+    expect(ins.data![0]).toMatchObject({ name: 'Jackfruit Jam', price_paise: 25000 })
+
+    const del = await admin.from('products').delete().eq('id', ins.data![0].id)
+    expect(del).toMatchObject({ error: null, status: 204 })
+    const gone = await admin.from('products').select('id').eq('id', ins.data![0].id)
+    expect(gone.data).toEqual([])
+  })
+
+  it("sets a resident's password through admin-users; the new password logs in", async () => {
+    const admin = await signedIn('admin')
+    const { data, error } = await admin.functions.invoke('admin-users', {
+      body: { action: 'set_password', user_id: SEED.arjun, password: 'new-pass-2' },
+    })
+    expect(error).toBeNull()
+    expect(data).toEqual({ ok: true })
+
+    const old = await client().auth.signInWithPassword({
+      email: usernameToEmail('arjun'),
+      password: SEED_PASSWORD,
+    })
+    expect(old.error).toMatchObject({ status: 400, code: 'invalid_credentials' })
+    const fresh = await client().auth.signInWithPassword({
+      email: usernameToEmail('arjun'),
+      password: 'new-pass-2',
+    })
+    expect(fresh.error).toBeNull()
+    expect(fresh.data.user!.id).toBe(SEED.arjun)
+  })
+
+  it('deactivating a resident bans their login with 400 user_banned', async () => {
+    const admin = await signedIn('admin')
+    const { error } = await admin.functions.invoke('admin-users', {
+      body: { action: 'set_active', user_id: SEED.arjun, active: false },
+    })
+    expect(error).toBeNull()
+    const login = await client().auth.signInWithPassword({
+      email: usernameToEmail('arjun'),
+      password: SEED_PASSWORD,
+    })
+    expect(login.error).toMatchObject({ status: 400, code: 'user_banned' })
+  })
+
+  it('renames a resident through admin-users; the new username logs in', async () => {
+    const admin = await signedIn('admin')
+    const { data, error } = await admin.functions.invoke('admin-users', {
+      body: { action: 'set_username', user_id: SEED.meera, username: 'Meera_S' },
+    })
+    expect(error).toBeNull()
+    expect(data).toEqual({ username: 'meera_s' })
+    const login = await client().auth.signInWithPassword({
+      email: usernameToEmail('meera_s'),
+      password: SEED_PASSWORD,
+    })
+    expect(login.error).toBeNull()
+  })
+
+  it('uploads a product photo and its public URL serves the bytes', async () => {
+    const admin = await signedIn('admin')
+    const bytes = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4])
+    const up = await admin.storage
+      .from('product-photos')
+      .upload('1/photo.png', new Blob([bytes], { type: 'image/png' }))
+    expect(up.error).toBeNull()
+    expect(up.data).toMatchObject({ path: '1/photo.png', fullPath: 'product-photos/1/photo.png' })
+
+    const { publicUrl } = admin.storage.from('product-photos').getPublicUrl('1/photo.png').data
+    const res = await fetch(publicUrl)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('image/png')
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes)
+
+    // Without upsert a second upload to the same path is a duplicate.
+    const again = await admin.storage
+      .from('product-photos')
+      .upload('1/photo.png', new Blob([bytes], { type: 'image/png' }))
+    expect(again.error).toMatchObject({ status: 400, statusCode: '409' })
+  })
+
+  it('a missing public object is a 400 with statusCode 404', async () => {
+    const res = await fetch(`${emu.url}/storage/v1/object/public/product-photos/nope.png`)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ statusCode: '404', error: 'not_found' })
+  })
+})
+
+describe('as anon', () => {
+  it('username_available is case-insensitive', async () => {
+    const anon = client()
+    expect(await anon.rpc('username_available', { p_username: 'MEERA' })).toMatchObject({
+      data: false,
+      error: null,
+    })
+    expect((await anon.rpc('username_available', { p_username: 'zara' })).data).toBe(true)
+  })
+
+  it('a table anon has no grant on is 401 with code 42501', async () => {
+    const { error, status } = await client().from('profiles').select('*')
+    expect(status).toBe(401)
+    expect(error).toMatchObject({ code: '42501' })
+  })
+
+  it('an rpc anon may not execute is 401 with code 42501', async () => {
+    const { error, status } = await client().rpc('place_order', {
+      p_items: [{ product_id: SEED_PRODUCTS.pickle, quantity: 1 }],
+    })
+    expect(status).toBe(401)
+    expect(error).toMatchObject({ code: '42501' })
+  })
+})
+
+describe('gateway and unsupported syntax', () => {
+  it('answers CORS preflights from another origin', async () => {
+    const res = await fetch(`${emu.url}/rest/v1/products?select=*`, {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:5173',
+        'access-control-request-method': 'GET',
+        'access-control-request-headers': 'apikey,authorization,x-client-info',
+      },
+    })
+    expect(res.ok).toBe(true)
+    expect(res.headers.get('access-control-allow-origin')).toBe('*')
+    expect(res.headers.get('access-control-allow-headers')).toMatch(/apikey/)
+  })
+
+  it('refuses a request without an apikey with 401', async () => {
+    const res = await fetch(`${emu.url}/rest/v1/products?select=*`)
+    expect(res.status).toBe(401)
+    expect(res.headers.get('access-control-allow-origin')).toBe('*')
+  })
+
+  it('refuses a forged token with 401 PGRST301', async () => {
+    const c = createClient(emu.url, emu.anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: 'Bearer abc.def.ghi' } },
+    })
+    const { error, status } = await c.from('products').select('*')
+    expect(status).toBe(401)
+    expect(error).toMatchObject({ code: 'PGRST301' })
+  })
+
+  it('answers 501 for query syntax outside the supported subset', async () => {
+    const anon = client()
+    const gt = await anon.from('products').select('*').gt('stock', 1)
+    expect(gt.status).toBe(501)
+    expect(gt.error!.message).toMatch(/not supported by the emulator/)
+    const embed = await anon.from('products').select('*, order_items(*)')
+    expect(embed.status).toBe(501)
+  })
+
+  it('answers 404 PGRST205 for an unknown table and PGRST202 for an unknown function', async () => {
+    const anon = client()
+    const t = await anon.from('nope').select('*')
+    expect(t).toMatchObject({ status: 404, error: { code: 'PGRST205' } })
+    const f = await anon.rpc('nope', { a: 1 })
+    expect(f).toMatchObject({ status: 404, error: { code: 'PGRST202' } })
+  })
+})
