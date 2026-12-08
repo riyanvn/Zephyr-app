@@ -166,6 +166,8 @@ declare
   v_n numeric;
   v_ids bigint[];
   v_qtys bigint[];
+  v_names text[] := '{}';
+  v_prices int[] := '{}';
   v_product record;
   -- numeric: a sum of int x int lines can pass even bigint.
   v_total numeric := 0;
@@ -218,12 +220,17 @@ begin
        group by 1
     ) m;
 
-  -- Lock the products in ascending id order. A concurrent order (even from
-  -- another group) waits here and then sees the stock this order leaves.
+  -- Lock the products in ascending id order, then the group listings "for share"
+  -- so a concurrent price/availability edit cannot split total_paise from order_items.
   perform 1 from public.products p
    where p.id = any (v_ids)
    order by p.id
      for update;
+
+  perform 1 from public.group_products gp
+   where gp.group_id = p_group_id and gp.product_id = any (v_ids)
+   order by gp.product_id
+     for share;
 
   for v_product in
     select m.product_id,
@@ -250,6 +257,8 @@ begin
         message = 'insufficient_stock:' || v_product.product_id || ':' || v_product.stock;
     end if;
     v_total := v_total + v_product.quantity * v_product.price_paise;
+    v_names := array_append(v_names, v_product.name);
+    v_prices := array_append(v_prices, v_product.price_paise);
   end loop;
 
   if v_total > 2147483647 then
@@ -266,11 +275,9 @@ begin
   returning id into v_order_id;
 
   insert into public.order_items (order_id, product_id, product_name, unit_price_paise, quantity)
-  select v_order_id, p.id, p.name, gp.price_paise, m.quantity::int
-    from unnest(v_ids, v_qtys) as m (product_id, quantity)
-    join public.products p on p.id = m.product_id
-    join public.group_products gp on gp.group_id = p_group_id and gp.product_id = p.id
-   order by p.id;
+  select v_order_id, m.product_id, m.product_name, m.unit_price_paise, m.quantity::int
+    from unnest(v_ids, v_names, v_prices, v_qtys) as m (product_id, product_name, unit_price_paise, quantity)
+   order by m.product_id;
 
   insert into public.order_admin (order_id) values (v_order_id);
 

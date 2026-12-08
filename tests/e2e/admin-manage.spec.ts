@@ -467,3 +467,12 @@ test('product form: saving an edit keeps orders placed while the form was open',
   expect(await stockNow()).toBe(7)
   await expect(productRow(page, renamed).getByRole('textbox', { name: `Stock of ${renamed}` })).toHaveValue('7')
 })
+
+test('group detail: shows an error alert if loading fails instead of endless Loading', async ({ page }) => {
+  await adminPage(page)
+  await page.route(/\/rest\/v1\/groups\?/, (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }),
+  )
+  await page.goto('/admin/groups/1')
+  await expect(page.getByRole('alert')).toBeVisible()
+})

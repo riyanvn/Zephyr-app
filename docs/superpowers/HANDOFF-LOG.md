@@ -105,3 +105,27 @@
   - `npm run test:e2e` — 35 passed (0 failed)
   - `npm run build` — passed (`tsc -b && vite build`)
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)
+
+## 2026-12-09 — Final whole-branch review & fix pass
+
+- **Reviewer:** Fresh read-only `research` subagent (`pro`) reviewing `1393afc..c672e53`. Verdict: `With fixes` (0 Critical, 2 Important, 6 Minor, 3 Declined to judge).
+- **Important fixes applied (RED → GREEN):**
+  1. `supabase/migrations/0003_orders.sql` (`place_order`): locked `public.group_products` `for share` in ascending `product_id` order after `products`, captured `v_names`/`v_prices` in the validation loop, and inserted `order_items` from `unnest(v_ids, v_names, v_prices, v_qtys)` so `orders.total_paise` and `order_items` cannot diverge under Read Committed concurrent `group_products` edits. Verified with `tests/db/concurrency.test.ts` (`serializes with a concurrent group_products price edit so total_paise and order_items always match`).
+  2. `src/features/admin/GroupDetailPage.tsx`: rendered `<ErrorNote message={error} />` before the `group === undefined` loading guard so an initial load failure does not stay stuck on `Loading...`. Verified with `tests/e2e/admin-manage.spec.ts` (`group detail: shows an error alert if loading fails instead of endless Loading`).
+- **Rulings on Declined-to-judge items:**
+  - `Final: Ruling: keep bare /admin path behavior unchanged from v1 (only /admin/* redirects to /admin/orders) — matches v1 design; cost if wrong: navigating directly to bare /admin renders an empty AdminLayout outlet, whereas all UI links and role redirects go to /admin/orders.`
+  - `Final: Ruling: real Supabase runtime checks (GoTrue, PostgREST, Storage, Edge runtime, Postgres 17 deployment, HEIC upload) remain deferred to README.md §7 go-live checks per test-environment-addendum.md.`
+- **Deferred minors:**
+  - `GroupDetailPage.tsx` / `ProductForm.tsx` / `adminApi.ts`: `fetchGroupProducts()` is unsorted so edited listings can reorder in Postgres heap order.
+  - `ProductForm.tsx:63`: inline `Save` button inside `ProductListingRow` lacks `aria-label={`Save price in ${groupName}`}`.
+  - `GroupDetailPage.tsx` / `ProductForm.tsx`: invalid inline rupee price disables `Save` without a format hint.
+  - `ProductForm.tsx:109,147`: editing a group listing reloads `product.stock` without syncing untouched local `stock` draft.
+  - `adminApi.ts:116-131`: `deleteProduct` checks `order_items` and deletes `group_products` / `products` across three REST calls rather than one transaction.
+  - `GroupDetailPage.tsx`: `fetchGroupMembers` / `fetchGroupProducts` fetch all rows across groups before filtering by `groupId` in JS (would hit `max_rows` 1000 only if total rows across all groups exceed 1000).
+- **Final verification after last edit:**
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npm run test:db` — 8 files, 253 passed
+  - `npm run test:emulator` — 1 file, 36 passed
+  - `npm run test:e2e` — 36 passed (0 failed)
+  - `npm run build` — passed (`tsc -b && vite build`)
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors)

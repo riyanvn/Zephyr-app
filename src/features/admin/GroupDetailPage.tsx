@@ -261,6 +261,7 @@ export default function GroupDetailPage() {
     }, 'Product added to group')
   }
 
+  if (error && group === undefined) return <ErrorNote message={error} />
   if (group === undefined) return <p className="text-stone-600">Loading...</p>
   if (group === null) return <p className="text-stone-600">That group was not found.</p>
 

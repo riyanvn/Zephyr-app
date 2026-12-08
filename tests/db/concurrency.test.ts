@@ -77,6 +77,34 @@ describe('concurrent orders across groups (shared stock)', () => {
     expect(await stock(mango)).toBe(18)
     expect(await stock(lime)).toBe(0)
   })
+
+  it('serializes with a concurrent group_products price edit so total_paise and order_items always match', async () => {
+    const admin = await session(SEED.admin)
+    await admin.client.query(
+      'update public.group_products set price_paise = 15500 where group_id = $1 and product_id = $2',
+      [north, mango],
+    )
+
+    const meera = await session(SEED.meera)
+    const meeraCall = meera.client.query(placeSql, [north, lines([mango, 2])])
+    meeraCall.catch(() => {})
+    await waitUntilBlocked([meera.pid])
+
+    await admin.client.query('commit')
+    const { rows } = await meeraCall
+    await meera.client.query('commit')
+
+    const orderId = Number(rows[0].id)
+    const { rows: check } = await asAdminDb((db) =>
+      db.query(
+        `select o.total_paise, oi.unit_price_paise, oi.quantity
+           from public.orders o join public.order_items oi on oi.order_id = o.id
+          where o.id = $1`,
+        [orderId],
+      ),
+    )
+    expect(check).toEqual([{ total_paise: 31000, unit_price_paise: 15500, quantity: 2 }])
+  })
 })
 
 describe('admin marks paid while the resident cancels', () => {

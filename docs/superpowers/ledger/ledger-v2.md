@@ -19,3 +19,15 @@ v2 Task 4: complete (my_groups/group_catalogue/place_order(p_group_id,p_items), 
 v2 Task 5: complete (groupByGroup, groupByProduct byGroup+unitPricePaise, ByGroupPage, OrdersPage, AdminLayout Group/Customer/phone/Fulfilled filters; unit 76/76, e2e admin-orders 7/7, build & lint green)
 v2 Task 6: complete (CustomersPage/CustomerDetailPage, GroupsPage/GroupDetailPage, master ProductsAdminPage+ProductForm with listings, 6 tabs + Customers badge + signup alert banner; unit 76/76, db 252/252, emulator 36/36, e2e 35/35, build & lint green)
 v2 Task 7: complete (deleted apartments.ts, added private-repo guard to backup.yml, updated README.md for v2; unit 76/76, db 252/252, emulator 36/36, e2e 35/35, build & lint green)
+v2 Final review (pro subagent 1393afc..c672e53): 0 Crit, 2 Imp, 6 Minor.
+Final: fixed Read Committed group_products race in place_order (0003_orders.sql) — concurrency.test.ts RED->GREEN.
+Final: fixed GroupDetailPage initial load error hidden behind Loading (GroupDetailPage.tsx) — admin-manage.spec.ts RED->GREEN.
+Final: Ruling: keep bare /admin path unchanged from v1 (/admin/* redirects to /admin/orders) — cost if wrong: direct visit to bare /admin shows empty outlet; all links go to /admin/orders.
+Final: Ruling: real Supabase runtime checks remain deferred to README.md §7 go-live checks per addendum.
+Final: minor (deferred): unsorted group_products list jumps after update (adminApi.ts / GroupDetailPage.tsx / ProductForm.tsx).
+Final: minor (deferred): ProductListingRow Save button lacks group-specific aria-label (ProductForm.tsx:63).
+Final: minor (deferred): invalid inline rupee input disables Save without hint (GroupDetailPage.tsx / ProductForm.tsx).
+Final: minor (deferred): editing listing on ProductForm updates product.stock prop without syncing untouched stock draft (ProductForm.tsx:109,147).
+Final: minor (deferred): deleteProduct deletes group_products across separate REST calls before products delete (adminApi.ts:116-131).
+Final: minor (deferred): GroupDetailPage fetches all group_members/group_products instead of .eq('group_id', groupId) (GroupDetailPage.tsx).
+v2 complete: unit 76/76, db 253/253, emulator 36/36, e2e 36/36, build & lint green.
