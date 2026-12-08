@@ -171,3 +171,89 @@ describe('admin marks paid while the resident cancels', () => {
     expect(await stock(pickle)).toBe(18)
   })
 })
+
+describe('admin functions under concurrency', () => {
+  it('two admins demoting each other at once: exactly one succeeds and one admin remains', async () => {
+    await asUser(SEED.admin, (db) => db.query(`select public.admin_set_role($1, 'admin')`, [SEED.arjun]))
+
+    const sessions = [await session(SEED.admin), await session(SEED.arjun)]
+    const { first, second, secondBlocked, results } = await race(sessions, [
+      [`select public.admin_set_role($1, 'resident')`, [SEED.arjun]],
+      [`select public.admin_set_role($1, 'resident')`, [SEED.admin]],
+    ])
+    expect(secondBlocked).toBe(true)
+    expect(results[first].status).toBe('fulfilled')
+    // The loser was demoted while it waited.
+    expect(results[second]).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'P0001', message: 'not_admin' },
+    })
+    await sessions[second].client.query('rollback')
+
+    const { rows } = await asAdminDb((db) =>
+      db.query(`select id from public.profiles where role = 'admin' and active`),
+    )
+    expect(rows).toEqual([{ id: [SEED.admin, SEED.arjun][first] }])
+  })
+
+  it('admin cancel and resident cancel at once restore stock exactly once', async () => {
+    const orderId = await asUser(SEED.meera, async (db) => {
+      const { rows } = await db.query(placeSql, [lines([pickle, 2])])
+      return Number(rows[0].id)
+    })
+    expect(await stock(pickle)).toBe(18)
+
+    const sessions = [await session(SEED.admin), await session(SEED.meera)]
+    const { first, second, secondBlocked, results } = await race(sessions, [
+      [`select public.admin_set_status($1, 'cancelled')`, [orderId]],
+      ['select public.cancel_my_order($1)', [orderId]],
+    ])
+    expect(secondBlocked).toBe(true)
+    expect(results[first].status).toBe('fulfilled')
+    if (second === 0) {
+      // The admin came second: cancelling a cancelled order is a no-op.
+      expect(results[second].status).toBe('fulfilled')
+      await sessions[second].client.query('commit')
+    } else {
+      expect(results[second]).toMatchObject({
+        status: 'rejected',
+        reason: { code: 'P0001', message: 'not_cancellable' },
+      })
+      await sessions[second].client.query('rollback')
+    }
+
+    expect(await stock(pickle)).toBe(20)
+    const { rows } = await asAdminDb((db) =>
+      db.query('select status from public.orders where id = $1', [orderId]),
+    )
+    expect(rows).toEqual([{ status: 'cancelled' }])
+  })
+
+  it('admin_set_status waits for a resident order holding the product lock', async () => {
+    // Order is cancelled; while another buyer's place_order holds the chutney
+    // lock, the admin's un-cancel must wait and then see the stock it left.
+    const orderId = await asUser(SEED.meera, async (db) => {
+      const { rows } = await db.query(placeSql, [lines([chutney, 1])])
+      return Number(rows[0].id)
+    })
+    await asUser(SEED.admin, (db) => db.query(`select public.admin_set_status($1, 'cancelled')`, [orderId]))
+    expect(await stock(chutney)).toBe(1)
+
+    const arjun = await session(SEED.arjun)
+    await arjun.client.query(placeSql, [lines([chutney, 1])])
+
+    const admin = await session(SEED.admin)
+    const call = admin.client.query(`select public.admin_set_status($1, 'pending')`, [orderId])
+    call.catch(() => {})
+    await waitUntilBlocked([admin.pid])
+
+    await arjun.client.query('commit')
+    const [result] = await Promise.allSettled([call])
+    expect(result).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'P0001', message: `insufficient_stock:${chutney}:0` },
+    })
+    await admin.client.query('rollback')
+    expect(await stock(chutney)).toBe(0)
+  })
+})
