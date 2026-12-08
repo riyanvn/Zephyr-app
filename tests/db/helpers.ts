@@ -20,6 +20,16 @@ export const SEED = {
   arjun: 'a0000000-0000-4000-8000-000000000003',
 } as const
 
+/** Fixed ids of the products created by supabase/seed.sql. */
+export const SEED_PRODUCTS = {
+  /** Mango Pickle: shown, stock 20, 18000 paise. */
+  pickle: 1,
+  /** Coconut Chutney: shown, stock 1, 9050 paise. */
+  chutney: 2,
+  /** Banana Chips: hidden, stock 10, 12000 paise. */
+  hidden: 3,
+} as const
+
 /** Password of every seed user. */
 export const SEED_PASSWORD = 'test-pass-1'
 

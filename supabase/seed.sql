@@ -33,3 +33,15 @@ where u.id in (
 );
 
 update public.profiles set role = 'admin' where username = 'admin';
+
+-- Products (prices in paise). Fixed ids: tests/db/helpers.ts exports them as
+-- SEED_PRODUCTS. Mango Pickle has plenty of stock, Coconut Chutney has 1 left,
+-- Banana Chips is hidden.
+insert into public.products (id, name, price_paise, description, stock, shown)
+overriding system value
+values
+  (1, 'Mango Pickle', 18000, 'Homemade, 500 g jar', 20, true),
+  (2, 'Coconut Chutney', 9050, 'Fresh, 250 g', 1, true),
+  (3, 'Banana Chips', 12000, 'Kerala style, 200 g', 10, false);
+
+select setval(pg_get_serial_sequence('public.products', 'id'), (select max(id) from public.products));
