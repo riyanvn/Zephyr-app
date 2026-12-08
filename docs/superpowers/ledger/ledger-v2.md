@@ -1,0 +1,14 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-08-v2-groups.md
+Specs: v1 design + v2 design (v2 wins). Addendum: test-environment-addendum.md. Branch build/order-app, v2 starts at e2361c1.
+Partner instructions: build through without questions; flag at end; web-stack rules; priority simple, accessible, maintainable.
+Rulings carried from v1 ledger (.superpowers/sdd/order-app/progress.md) still apply (environment, emulator, models).
+Ruling: edit migrations 0001-0006 in place (nothing deployed) so the schema reads as one coherent v2 design — cost if wrong: none while undeployed.
+Ruling: customers reach products/prices/groups only via jsonb RPCs; no direct customer table access — avoids cross-group price leaks and row caps.
+Ruling: accessibility enforced by axe (zero serious/critical) in every UI task's e2e.
+Ruling: models — Tasks 1-2 Opus (security/stock), 3-7 Sonnet; reviewers Opus; scoped re-reviews Sonnet.
+Pre-flight: T1 changes SEED shape and auth helpers consumed by T2-T6; T2 jsonb RPC shapes consumed by T4-T6; errors.ts mappings for not_in_group / product_unavailable / phone codes owned by T3-T4; e2e expected red between T1 and T6 (UI catches up) — reviewers told.
+## Progress
+Partner: GitHub repo riyanvn/Zephyr-app (PUBLIC by partner's explicit choice). Pushed main + build/order-app at e2361c1. Push after every completed task.
+Ruling (partner choice: keep public): backup workflow must run only when the repo is private (`if: github.event.repository.private`) -> added to Task 7; README states why. Until then the job cannot leak data because SUPABASE_DB_URL is unset (job stops at `test -n`).
+Handoff: commit docs/superpowers/HANDOFF-PROMPT.md + docs/superpowers/ledger/ copies after Task 1 lands (avoid committing while an implementer works in the tree).
+v2 Task 1: implementer DONE_WITH_CONCERNS base e2361c1 head 3f037f5 (SEED_PHONES separate; apartments.ts keeps compareApartments; adminApi still old calls -> Task 6; Unicode spaces rejected by both normalisers)
