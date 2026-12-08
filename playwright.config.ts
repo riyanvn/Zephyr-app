@@ -6,6 +6,12 @@ const APP_PORT = 5173
 const PREVIEW_PORT = 4173
 const SUPABASE_ENV = { VITE_SUPABASE_URL: 'http://127.0.0.1:54321', VITE_SUPABASE_ANON_KEY: ANON_KEY }
 
+const CHROME_PATH =
+  process.env.CHROME_PATH ??
+  (process.platform === 'darwin'
+    ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+    : '/usr/bin/google-chrome')
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: false,
@@ -14,7 +20,7 @@ export default defineConfig({
   use: {
     headless: true,
     viewport: { width: 390, height: 844 },
-    launchOptions: { executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] },
+    launchOptions: { executablePath: CHROME_PATH, args: ['--no-sandbox'] },
   },
   projects: [
     // Everything except the PWA checks runs against the dev server.

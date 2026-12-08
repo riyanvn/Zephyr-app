@@ -12,3 +12,4 @@ Partner: GitHub repo riyanvn/Zephyr-app (PUBLIC by partner's explicit choice). P
 Ruling (partner choice: keep public): backup workflow must run only when the repo is private (`if: github.event.repository.private`) -> added to Task 7; README states why. Until then the job cannot leak data because SUPABASE_DB_URL is unset (job stops at `test -n`).
 Handoff: commit docs/superpowers/HANDOFF-PROMPT.md + docs/superpowers/ledger/ copies after Task 1 lands (avoid committing while an implementer works in the tree).
 v2 Task 1: implementer DONE_WITH_CONCERNS base e2361c1 head 3f037f5 (SEED_PHONES separate; apartments.ts keeps compareApartments; adminApi still old calls -> Task 6; Unicode spaces rejected by both normalisers)
+v2 Task 1: complete (fixed normalize_phone ASCII whitespace in 0001_profiles.sql for PG17/macOS C.UTF-8 parity + platform Chrome path in playwright.config.ts; unit 75/75, db 221/221, emulator 37/37, build & lint green; e2e deferred to T3-T6)

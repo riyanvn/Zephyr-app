@@ -23,7 +23,7 @@ as $$
                    when s ~ '^0[0-9]{10}$' then substr(s, 2)
                    else s
                  end as v
-            from (select regexp_replace(coalesce(p, ''), '[[:space:]()-]+', '', 'g') as s) raw
+            from (select regexp_replace(coalesce(p, ''), E'[ \\t\\n\\r\\v\\f()-]+', '', 'g') as s) raw
          ) stripped
 $$;
 
