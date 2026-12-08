@@ -9,6 +9,9 @@
 --   * cancelling returns stock exactly once (the order row is locked and must
 --     still be pending).
 -- paid and refunded live only in order_admin, which only the admin can read.
+-- Nobody writes order_admin directly: the admin changes paid and refunded
+-- through admin_set_paid and admin_set_refunded (0004_admin.sql), which keep
+-- refunded consistent with paid and status.
 -- Residents see their orders through my_orders(), which exposes can_cancel
 -- and nothing about payment.
 --
@@ -18,6 +21,7 @@
 --   invalid_quantity
 --   account_inactive
 --   empty_order
+--   order_too_large
 --   not_cancellable
 
 create table public.orders (
@@ -69,13 +73,12 @@ alter table public.order_items enable row level security;
 alter table public.order_admin enable row level security;
 
 -- Default privileges grant everything to anon and authenticated; take it back.
--- Orders and items are read-only for clients (residents read their own, the
--- admin reads all). Changes go through functions. order_admin keeps the
--- writes the admin policy needs; the policy limits them to the admin.
+-- All three tables are read-only for clients (residents read their own
+-- orders and items, the admin reads everything). Every change goes through
+-- the security definer functions.
 revoke all on public.orders, public.order_items, public.order_admin from anon, authenticated;
 revoke all on sequence public.orders_id_seq, public.order_items_id_seq from anon, authenticated;
-grant select on public.orders, public.order_items to authenticated;
-grant select, insert, update, delete on public.order_admin to authenticated;
+grant select on public.orders, public.order_items, public.order_admin to authenticated;
 
 create policy orders_select_own_or_admin on public.orders
   for select to authenticated
@@ -92,10 +95,9 @@ create policy order_items_select_own_or_admin on public.order_items
     or (select public.is_admin())
   );
 
-create policy order_admin_all_admin on public.order_admin
-  for all to authenticated
-  using ((select public.is_admin()))
-  with check ((select public.is_admin()));
+create policy order_admin_select_admin on public.order_admin
+  for select to authenticated
+  using ((select public.is_admin()));
 
 -- place_order -----------------------------------------------------------------
 -- p_items = [{"product_id": int, "quantity": int}, ...]. Any other keys (such
@@ -114,7 +116,8 @@ declare
   v_ids bigint[];
   v_qtys bigint[];
   v_product record;
-  v_total bigint := 0;
+  -- numeric: a sum of int x int lines can pass even bigint.
+  v_total numeric := 0;
   v_order_id bigint;
 begin
   -- "for share" so a deactivation by the admin cannot slip in while we run.
@@ -179,6 +182,10 @@ begin
     end if;
     v_total := v_total + v_product.quantity * v_product.price_paise;
   end loop;
+
+  if v_total > 2147483647 then
+    raise exception using errcode = 'P0001', message = 'order_too_large';
+  end if;
 
   update public.products p
      set stock = p.stock - m.quantity

@@ -37,9 +37,7 @@ async function orderRow(id: number) {
 }
 
 const setPaid = (orderId: number) =>
-  asUser(SEED.admin, (db) =>
-    db.query('update public.order_admin set paid = true where order_id = $1', [orderId]),
-  )
+  asUser(SEED.admin, (db) => db.query('select public.admin_set_paid($1, true)', [orderId]))
 
 const deactivate = (userId: string) =>
   asAdminDb((db) => db.query('update public.profiles set active = false where id = $1', [userId]))
@@ -171,6 +169,40 @@ describe('place_order', () => {
       placeOrder(SEED.meera, [{ product_id: pickle, quantity: 2147483648 }]),
     ).rejects.toMatchObject(p0001('invalid_quantity'))
     expect(await stock(pickle)).toBe(20)
+  })
+
+  it('refuses an order whose total does not fit in an int with order_too_large', async () => {
+    await asAdminDb((db) =>
+      db.query('update public.products set stock = 2147483647 where id = $1', [pickle]),
+    )
+    // 200000 x 18000 paise = 3.6e9 > 2147483647.
+    await expect(
+      placeOrder(SEED.meera, [{ product_id: pickle, quantity: 200000 }]),
+    ).rejects.toMatchObject(p0001('order_too_large'))
+    expect(await stock(pickle)).toBe(2147483647)
+    // Exactly at the limit is fine: 1 x 2147483647.
+    await asAdminDb((db) =>
+      db.query('update public.products set price_paise = 2147483647 where id = $1', [pickle]),
+    )
+    const id = await placeOrder(SEED.meera, [{ product_id: pickle, quantity: 1 }])
+    expect(await orderRow(id)).toMatchObject({ total_paise: 2147483647 })
+  })
+
+  it('refuses order_too_large across several lines whose products overflow bigint', async () => {
+    await asAdminDb((db) =>
+      db.query(
+        'update public.products set stock = 2147483647, price_paise = 2147483647, shown = true where id = any($1)',
+        [[pickle, chutney, hidden]],
+      ),
+    )
+    // Each line is about 4.6e18; three of them exceed bigint as well as int.
+    await expect(
+      placeOrder(SEED.meera, [
+        { product_id: pickle, quantity: 2147483647 },
+        { product_id: chutney, quantity: 2147483647 },
+        { product_id: hidden, quantity: 2147483647 },
+      ]),
+    ).rejects.toMatchObject(p0001('order_too_large'))
   })
 
   it('ignores a client-sent price', async () => {
@@ -308,17 +340,14 @@ describe('what residents can see and do', () => {
       'update public.order_items set quantity = 100',
       'delete from public.order_items',
       `insert into public.order_admin (order_id) values (${meeraOrder})`,
+      'update public.order_admin set paid = false',
+      'delete from public.order_admin',
     ]) {
       await expect(asUser(SEED.meera, (db) => db.query(sql)), sql).rejects.toMatchObject({
         code: '42501',
       })
     }
-    // order_admin keeps update and delete grants for the admin policy; for a
-    // resident the policy matches no rows.
     await setPaid(meeraOrder)
-    for (const sql of ['update public.order_admin set paid = false', 'delete from public.order_admin']) {
-      expect((await asUser(SEED.meera, (db) => db.query(sql))).rowCount, sql).toBe(0)
-    }
     const { rows } = await asAdminDb((db) =>
       db.query('select paid from public.order_admin where order_id = $1', [meeraOrder]),
     )
@@ -344,7 +373,7 @@ describe('what residents can see and do', () => {
 })
 
 describe('admin', () => {
-  it('sees all orders, items and order_admin rows and can set paid', async () => {
+  it('sees all orders, items and order_admin rows', async () => {
     const a = await placeOrder(SEED.meera, [{ product_id: pickle, quantity: 1 }])
     const b = await placeOrder(SEED.arjun, [{ product_id: chutney, quantity: 1 }])
     await asUser(SEED.admin, async (db) => {
@@ -352,9 +381,25 @@ describe('admin', () => {
       expect(await ids('select id from public.orders order by id')).toEqual([a, b])
       expect(await ids('select order_id as id from public.order_items order by order_id')).toEqual([a, b])
       expect(await ids('select order_id as id from public.order_admin order by order_id')).toEqual([a, b])
-      const upd = await db.query('update public.order_admin set paid = true where order_id = $1', [a])
-      expect(upd.rowCount).toBe(1)
     })
+  })
+
+  it('cannot write order_admin directly, only through admin_set_paid / admin_set_refunded', async () => {
+    const a = await placeOrder(SEED.meera, [{ product_id: pickle, quantity: 1 }])
+    for (const sql of [
+      `update public.order_admin set paid = true where order_id = ${a}`,
+      `update public.order_admin set refunded = true where order_id = ${a}`,
+      `delete from public.order_admin where order_id = ${a}`,
+      `insert into public.order_admin (order_id) values (${a})`,
+    ]) {
+      await expect(asUser(SEED.admin, (db) => db.query(sql)), sql).rejects.toMatchObject({
+        code: '42501',
+      })
+    }
+    const { rows } = await asAdminDb((db) =>
+      db.query('select paid, refunded from public.order_admin where order_id = $1', [a]),
+    )
+    expect(rows).toEqual([{ paid: false, refunded: false }])
   })
 
   it('cannot delete a product that has been ordered', async () => {

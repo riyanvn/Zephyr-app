@@ -146,11 +146,7 @@ describe('admin marks paid while the resident cancels', () => {
     })
 
     const admin = await session(SEED.admin)
-    const upd = await admin.client.query(
-      'update public.order_admin set paid = true where order_id = $1',
-      [orderId],
-    )
-    expect(upd.rowCount).toBe(1)
+    await admin.client.query('select public.admin_set_paid($1, true)', [orderId])
 
     const meera = await session(SEED.meera)
     const cancel = meera.client.query('select public.cancel_my_order($1)', [orderId])
@@ -169,6 +165,34 @@ describe('admin marks paid while the resident cancels', () => {
     )
     expect(rows).toEqual([{ status: 'pending' }])
     expect(await stock(pickle)).toBe(18)
+  })
+})
+
+describe('the owner cancels twice at once', () => {
+  it('exactly one cancel succeeds and stock is restored once', async () => {
+    const orderId = await asUser(SEED.meera, async (db) => {
+      const { rows } = await db.query(placeSql, [lines([pickle, 2], [chutney, 1])])
+      return Number(rows[0].id)
+    })
+    expect(await stock(pickle)).toBe(18)
+    expect(await stock(chutney)).toBe(0)
+
+    const sessions = [await session(SEED.meera), await session(SEED.meera)]
+    const cancelSql = 'select public.cancel_my_order($1)'
+    const { first, second, secondBlocked, results } = await race(sessions, [
+      [cancelSql, [orderId]],
+      [cancelSql, [orderId]],
+    ])
+    expect(secondBlocked).toBe(true)
+    expect(results[first].status).toBe('fulfilled')
+    expect(results[second]).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'P0001', message: 'not_cancellable' },
+    })
+    await sessions[second].client.query('rollback')
+
+    expect(await stock(pickle)).toBe(20)
+    expect(await stock(chutney)).toBe(1)
   })
 })
 
