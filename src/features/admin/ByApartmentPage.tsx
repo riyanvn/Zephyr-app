@@ -19,7 +19,7 @@ export default function ByApartmentPage() {
           </div>
           <ul className="mt-2 divide-y divide-stone-200">
             {g.orders.map((o) => (
-              <li key={o.id} className="py-3">
+              <li key={o.id} className={`py-3 ${o.status === 'cancelled' ? 'text-stone-500' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-sm font-medium">
                     #{o.id}, {o.full_name}
@@ -39,7 +39,9 @@ export default function ByApartmentPage() {
                     </li>
                   ))}
                 </ul>
-                <p className="mt-1 text-right text-sm font-semibold">{formatRupees(o.total_paise)}</p>
+                <p className={`mt-1 text-right text-sm font-semibold ${o.status === 'cancelled' ? 'line-through' : ''}`}>
+                  {formatRupees(o.total_paise)}
+                </p>
               </li>
             ))}
           </ul>

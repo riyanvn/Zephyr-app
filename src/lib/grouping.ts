@@ -44,7 +44,8 @@ export function groupByApartment(orders: AdminOrder[]) {
   for (const o of orders) {
     const g = map.get(o.apartment) ?? { apartment: o.apartment, orders: [], totalPaise: 0 }
     g.orders.push(o)
-    g.totalPaise += o.total_paise
+    // A cancelled order is listed but not counted: its stock is back and nothing is owed.
+    if (o.status !== 'cancelled') g.totalPaise += o.total_paise
     map.set(o.apartment, g)
   }
   return [...map.values()].sort((a, b) => compareApartments(a.apartment, b.apartment))
@@ -68,7 +69,7 @@ export function groupByProduct(orders: AdminOrder[]) {
         totalQuantity: 0,
         buyers: [],
       }
-      g.totalQuantity += it.quantity
+      if (o.status !== 'cancelled') g.totalQuantity += it.quantity
       g.buyers.push({
         fullName: o.full_name,
         apartment: o.apartment,

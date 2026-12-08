@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ErrorNote, Layout } from '../../components/Layout'
 import { compareApartments } from '../../lib/apartments'
@@ -50,33 +50,35 @@ export default function AdminLayout() {
   const [refreshing, setRefreshing] = useState(false)
 
   const { from, to } = filters
+  // Only the newest request may update the list, so a slow old response cannot overwrite a newer one.
+  const latest = useRef(0)
   const load = useCallback(async () => {
+    const id = ++latest.current
     const range = istRangeToUtc(from, to)
     try {
-      setAll(await fetchAdminOrders(range.from, range.to))
+      const rows = await fetchAdminOrders(range.from, range.to)
+      if (id !== latest.current) return
+      setAll(rows)
       setError(null)
     } catch (e) {
-      setError(friendlyError(e))
+      if (id === latest.current) setError(friendlyError(e))
     }
   }, [from, to])
 
   // Load on mount and whenever the date range changes.
   useEffect(() => {
+    const id = ++latest.current
     const range = istRangeToUtc(from, to)
-    let stale = false
     fetchAdminOrders(range.from, range.to).then(
       (rows) => {
-        if (stale) return
+        if (id !== latest.current) return
         setAll(rows)
         setError(null)
       },
       (e: unknown) => {
-        if (!stale) setError(friendlyError(e))
+        if (id === latest.current) setError(friendlyError(e))
       },
     )
-    return () => {
-      stale = true
-    }
   }, [from, to])
 
   const reload = useCallback(async () => {
@@ -87,15 +89,17 @@ export default function AdminLayout() {
 
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters((f) => ({ ...f, [k]: v }))
 
+  // The selected value stays an option even when the date range leaves it with no orders.
   const apartments = useMemo(
-    () => [...new Set((all ?? []).map((o) => o.apartment))].sort(compareApartments),
-    [all],
+    () => [...new Set([...(all ?? []).map((o) => o.apartment), ...(filters.apartment ? [filters.apartment] : [])])].sort(compareApartments),
+    [all, filters.apartment],
   )
   const residents = useMemo(() => {
     const m = new Map<string, string>()
     for (const o of all ?? []) m.set(o.customer_id, o.full_name)
+    if (filters.customerId && !m.has(filters.customerId)) m.set(filters.customerId, 'Selected resident (no orders in range)')
     return [...m].sort((a, b) => a[1].localeCompare(b[1]))
-  }, [all])
+  }, [all, filters.customerId])
 
   const orders = useMemo(
     () =>
@@ -103,7 +107,7 @@ export default function AdminLayout() {
         // The By views have their own pending / all switch instead of the status select.
         statuses: isList ? (filters.status ? [filters.status] : undefined) : includeAll ? undefined : ['pending'],
         paid: filters.paid === '' ? undefined : filters.paid === 'yes',
-        refundDue: filters.refundDue,
+        refundDue: isList && filters.refundDue,
         apartment: filters.apartment,
         customerId: filters.customerId,
         search: filters.search,
@@ -112,7 +116,7 @@ export default function AdminLayout() {
   )
 
   const activeCount =
-    [filters.status && isList, filters.paid, filters.refundDue, filters.apartment, filters.customerId, filters.from, filters.to].filter(Boolean).length
+    [filters.status && isList, filters.paid, isList && filters.refundDue, filters.apartment, filters.customerId, filters.from, filters.to].filter(Boolean).length
 
   return (
     <Layout>
@@ -212,15 +216,22 @@ export default function AdminLayout() {
               <span className="mb-1 block text-xs font-medium text-stone-700">To date</span>
               <input type="date" value={filters.to} onChange={(e) => set('to', e.target.value)} className={control} />
             </label>
-            <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={filters.refundDue}
-                onChange={(e) => set('refundDue', e.target.checked)}
-                className="size-5"
-              />
-              Refund due only
-            </label>
+            {from && to && from > to && (
+              <p role="status" className="col-span-2 text-sm font-medium text-red-800">
+                The From date is after the To date, so no orders can match.
+              </p>
+            )}
+            {isList && (
+              <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={filters.refundDue}
+                  onChange={(e) => set('refundDue', e.target.checked)}
+                  className="size-5"
+                />
+                Refund due only
+              </label>
+            )}
             <button
               type="button"
               onClick={() => setFilters((f) => ({ ...EMPTY, search: f.search }))}

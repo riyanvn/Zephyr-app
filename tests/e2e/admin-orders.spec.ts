@@ -251,6 +251,55 @@ test('moving a cancelled order back when stock is short shows the error and keep
   await expect(page.getByLabel('Search name or username')).toHaveValue(tag)
 })
 
+test('cancelled orders are not counted in group totals or product quantities', async ({ page }) => {
+  const tag = `C${rand()}`
+  const product = await newProduct(`Honey ${tag}`, 50, 10000)
+  const a = await newResident(tag, 'Asha', '2A')
+  await order(a, product, 1)
+  const oc = await order(a, product, 7)
+  await admin.rpc('admin_set_status', { p_order_id: oc, p_status: 'cancelled' })
+
+  await adminLogIn(page)
+  await page.getByRole('link', { name: 'By apartment' }).click()
+  await search(page, tag)
+  await page.getByLabel('Include completed and cancelled').check()
+  const group = page.getByTestId('apartment-group')
+  await expect(group).toContainText(`#${oc}`)
+  await expect(group.getByLabel('Total for 2A')).toHaveText('₹100.00')
+
+  await page.getByRole('link', { name: 'By product' }).click()
+  const row = page.getByTestId('product-row').filter({ hasText: `Honey ${tag}` })
+  await expect(row.getByLabel(`Total quantity of Honey ${tag}`)).toHaveText('1')
+  await row.getByText(`Honey ${tag}`).click()
+  await expect(row).toContainText('x 7') // still listed, marked cancelled
+  await expect(row).toContainText('Cancelled')
+})
+
+test('filter panel: refund-due only on the list, From after To hint, selected apartment stays an option', async ({ page }) => {
+  const tag = `H${rand()}`
+  const product = await newProduct(`Tea ${tag}`, 50)
+  const a = await newResident(tag, 'Asha', '2A')
+  await order(a, product, 1)
+
+  await adminLogIn(page)
+  await search(page, tag)
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  await expect(page.getByLabel('Refund due only')).toBeVisible()
+  await page.getByRole('link', { name: 'By apartment' }).click()
+  await expect(page.getByLabel('Refund due only')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Orders', exact: true }).click()
+
+  await filter(page, 'Apartment').selectOption('2A')
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  await page.getByLabel('From date').fill(day(2))
+  await page.getByLabel('To date').fill(day(0))
+  await expect(page.getByText('The From date is after the To date')).toBeVisible()
+  // Nothing in range, but the chosen apartment is still shown as selected.
+  await expect(page.getByText('No orders match these filters.')).toBeVisible()
+  await expect(filter(page, 'Apartment')).toHaveValue('2A')
+})
+
 test('admin views fit a 390px phone (no horizontal overflow), with screenshots', async ({ page }) => {
   const tag = `M${rand()}`
   const product = await newProduct(`Extra Long Product Name For Wrapping ${tag}`, 50, 123456)

@@ -32,7 +32,9 @@ export default function ByProductPage() {
                       Order #{b.orderId} · <span className={`rounded-full px-2 py-0.5 font-semibold ${STATUS_STYLE[b.status as OrderStatus]}`}>{STATUS_LABEL[b.status as OrderStatus]}</span>
                     </span>
                   </span>
-                  <span className="shrink-0 font-semibold">x {b.quantity}</span>
+                  <span className={`shrink-0 font-semibold ${b.status === 'cancelled' ? 'text-stone-500 line-through' : ''}`}>
+                    x {b.quantity}
+                  </span>
                 </li>
               ))}
             </ul>

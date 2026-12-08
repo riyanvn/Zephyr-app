@@ -41,6 +41,25 @@ describe('groupByApartment', () => {
   })
 })
 
+describe('cancelled orders are listed but not counted', () => {
+  it('groupByApartment leaves them out of the total', () => {
+    const [g] = groupByApartment([
+      order({ apartment: '2A', total_paise: 1000 }),
+      order({ apartment: '2A', total_paise: 7000, status: 'cancelled' }),
+    ])
+    expect(g.orders).toHaveLength(2)
+    expect(g.totalPaise).toBe(1000)
+  })
+  it('groupByProduct leaves them out of the quantity but still lists the buyer', () => {
+    const [row] = groupByProduct([
+      order({ id: 1, items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 1, quantity: 1 }] }),
+      order({ id: 2, status: 'cancelled', items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 1, quantity: 7 }] }),
+    ])
+    expect(row.totalQuantity).toBe(1)
+    expect(row.buyers.map((b) => b.orderId)).toEqual([1, 2])
+  })
+})
+
 describe('groupByProduct', () => {
   it('sums a product across orders and lists each buyer, sorted by name', () => {
     const rows = groupByProduct([
