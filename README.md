@@ -13,7 +13,7 @@ You need accounts on Supabase, Cloudflare and GitHub, plus Node.js 22 on your co
 1. Go to supabase.com and create a new project on the **Free** plan. Choose a region near your residents. Save the database password somewhere safe.
 2. On your computer, open a terminal in this folder and run `npm install`.
 3. Run `npx supabase login`. A browser opens. Approve it.
-4. Run `npx supabase link --project-ref <ref>`. The ref is the 20 letters in your project's dashboard URL. Enter the database password when asked.
+4. Run `npx supabase link --project-ref <ref>`. The ref is the 20 letters in your project's dashboard URL. If asked, enter the database password.
 5. Run `npx supabase db push --remote`. This creates all tables, rules and the photo storage.
 
 Never run `db push` with `--include-seed`. The file `supabase/seed.sql` holds fake test data and is only for tests. A normal `db push` does not run it (the CLI's help lists the seed as an extra flag, `--include-seed`). Leave that flag alone.
@@ -47,7 +47,7 @@ update public.profiles set role = 'admin' where username = '<your username>';
 
 ### 1.5 Put the website online
 
-1. Put this code in a GitHub repository (private is fine).
+1. Put this code in a **private** GitHub repository. It must not be public (see section 2).
 2. In Cloudflare, go to **Workers & Pages**, then **Create**, then **Pages**, then **Connect to Git**. Pick the repository.
 3. Build command: `npm run build`. Output directory: `dist`.
 4. Add these variables:
@@ -63,6 +63,8 @@ Every push to the main branch deploys again by itself.
 
 A GitHub job saves a copy of the database every day at 03:00 India time. Copies are kept for 30 days.
 
+**The repository must be private.** The backup holds every resident's details and their password hashes. On a public repository, anyone logged in to GitHub can download the backup files. Public repositories also switch off scheduled jobs after 60 days without activity.
+
 1. In Supabase, click **Connect** at the top of the dashboard. Choose **Session pooler** and copy the connection string. Replace `[YOUR-PASSWORD]` with your database password. (Use the pooler one. GitHub cannot reach the direct address.)
 2. In GitHub, open the repository, then **Settings**, **Secrets and variables**, **Actions**, **New repository secret**. Name it `SUPABASE_DB_URL` and paste the string.
 3. Go to the **Actions** tab, pick **Database backup**, and press **Run workflow**. Run it once now to prove it works.
@@ -72,7 +74,9 @@ Check the Actions tab now and then. A red run means no backup that day.
 
 ### Restoring a backup
 
-Restoring overwrites what is in the database now. Everything added since the backup is lost. Do it only when you mean to.
+Restoring is risky and has not been tested on a real project. Rehearse it once (go-live check 9) before you ever need it.
+
+Restoring over the live project overwrites what is in the database now. Everything added since the backup is lost. The backup also contains Supabase's own tables (logins, storage), so you will see errors about objects Supabase owns. Those errors are expected. With `--clean`, a failed restore can leave tables dropped. So when you can, restore into a **new, empty Supabase project** (run `db push --remote` on it first, then point the app at it) and keep the old one until the new one works.
 
 1. Install the PostgreSQL 17 client tools on your computer (they include `pg_restore`).
 2. Run:
@@ -81,7 +85,7 @@ Restoring overwrites what is in the database now. Everything added since the bac
 pg_restore --clean --no-owner -d <url> <file>
 ```
 
-`<url>` is the same session pooler string as above. `<file>` is the unzipped `.dump` file.
+`<url>` is the session pooler string of the project you are restoring into. `<file>` is the unzipped `.dump` file.
 
 Photos in Storage are not part of the backup. Only the database is.
 
@@ -136,3 +140,5 @@ The tests run against a local imitation of Supabase. These things could only be 
 6. Upload a photo taken on an iPhone (HEIC) and check it displays.
 7. Confirm the migrations ran cleanly on Postgres 17: `npx supabase db push --remote` ended without errors.
 8. Run the backup once by hand (section 2) and open the downloaded file with `pg_restore --list <file>`.
+9. Rehearse a restore: create a throwaway Supabase project, run `pg_restore --clean --no-owner -d <its url> <file>` with a downloaded backup, and check the tables and logins arrive. Delete the project afterwards.
+10. On your `pages.dev` address, open `/orders` directly and reload it. It should show the login page, not an error.

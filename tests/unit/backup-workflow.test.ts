@@ -17,6 +17,7 @@ describe('backup workflow', () => {
     expect(text).toContain('secrets.SUPABASE_DB_URL')
     expect(text).toContain('pg_dump "$SUPABASE_DB_URL" --no-owner --format=custom')
     expect(text).toContain('postgresql-client-17')
+    expect(text).toContain('TZ=Asia/Kolkata date +%F')
   })
 
   it('uploads an artifact named db-YYYY-MM-DD kept for 30 days', () => {
