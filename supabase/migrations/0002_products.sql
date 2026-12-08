@@ -3,8 +3,8 @@
 -- Every signed-in user sees shown products; the admin also sees hidden ones.
 -- Only the admin (public.is_admin()) adds, edits, hides or deletes products.
 -- Photos live in the public storage bucket product-photos; products.photo_path
--- is the object's path inside that bucket. Anyone may read photos; only the
--- admin may upload, replace or delete them.
+-- is the object's path inside that bucket. Anyone may view photos by URL; only the
+-- admin may list, upload, replace or delete them.
 
 create table public.products (
   id bigint generated always as identity primary key,
@@ -68,9 +68,11 @@ insert into storage.buckets (id, name, public)
 values ('product-photos', 'product-photos', true)
 on conflict (id) do nothing;
 
+-- Listing objects is for the admin. Everyone still sees photos: the bucket is
+-- public, so its public URLs are served without checking these policies.
 create policy product_photos_select on storage.objects
-  for select to anon, authenticated
-  using (bucket_id = 'product-photos');
+  for select to authenticated
+  using (bucket_id = 'product-photos' and (select public.is_admin()));
 
 create policy product_photos_insert_admin on storage.objects
   for insert to authenticated

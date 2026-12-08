@@ -179,8 +179,8 @@ describe('product-photos storage', () => {
       ),
     )
 
-  it('is a public bucket visible to clients', async () => {
-    const { rows } = await asAnon((db) =>
+  it('is a public bucket', async () => {
+    const { rows } = await asAdminDb((db) =>
       db.query(`select id, public from storage.buckets where id = 'product-photos'`),
     )
     expect(rows).toEqual([{ id: 'product-photos', public: true }])
@@ -209,17 +209,20 @@ describe('product-photos storage', () => {
     ).rejects.toMatchObject({ code: '42501' })
   })
 
-  it('lets anyone read photos but only the admin change them', async () => {
+  // Photos are served to everyone through the public bucket URL, which does
+  // not go through these policies; listing objects is for the admin only.
+  it('lets only the admin list and change photos', async () => {
     await upload(SEED.admin, 'pickle.jpg')
-    for (const run of [asAnon, (fn: Parameters<typeof asAnon>[0]) => asUser(SEED.meera, fn)]) {
-      const names = await run(async (db) => {
+    const list = (run: typeof asAnon) =>
+      run(async (db) => {
         const { rows } = await db.query(
           `select name from storage.objects where bucket_id = 'product-photos'`,
         )
         return rows.map((r) => r.name)
       })
-      expect(names).toEqual(['pickle.jpg'])
-    }
+    expect(await list((fn) => asUser(SEED.admin, fn))).toEqual(['pickle.jpg'])
+    expect(await list(asAnon)).toEqual([])
+    expect(await list((fn) => asUser(SEED.meera, fn))).toEqual([])
     await asUser(SEED.meera, async (db) => {
       expect((await db.query(`update storage.objects set name = 'x.jpg'`)).rowCount).toBe(0)
       expect((await db.query('delete from storage.objects')).rowCount).toBe(0)

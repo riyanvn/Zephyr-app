@@ -124,15 +124,9 @@ create table storage.objects (
 
 alter table storage.objects enable row level security;
 
--- Real Supabase has RLS on storage.buckets too. Reading a public bucket's row
--- is harmless (its id is in every public URL), so the shim lets clients see
--- public buckets. Note: a fresh Supabase project ships no policy on
--- storage.buckets, and the app must not rely on listing buckets; this policy
--- exists only so tests can see the bucket row without the superuser.
+-- Real Supabase has RLS on storage.buckets with no policies on a fresh
+-- project, so clients cannot list buckets. The app never needs to.
 alter table storage.buckets enable row level security;
-create policy buckets_select_public on storage.buckets
-  for select to anon, authenticated
-  using (public);
 
 grant all on storage.buckets, storage.objects to anon, authenticated, service_role;
 
