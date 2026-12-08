@@ -149,3 +149,17 @@
   - `npm run test:db` — 8 files, 253 passed
   - `npm run test:emulator` — 1 file, 36 passed
   - `npm run test:e2e` — 36 passed (0 failed, including `@axe-core/playwright` and `390x844` overflow checks)
+
+## 2026-12-09 — Live production simulation & PWA update reload fix
+
+- **Live simulation (`https://zephyr-website-4o5.pages.dev` + Supabase `smepawgfikpttapnwmbp`):**
+  - Created 3 temporary accounts (`Sim Admin` `9999000001`, `Sim Buyer One` `9999000002`, `Sim Buyer Two` `9999000003`), 2 delivery groups (`Meadow Homes`, `Riverside Colony`), and 2 products (`Heirloom Farm Tomatoes` with real Supabase Storage photo upload at ₹90/₹110, and `Organic Baby Spinach` stock 2 at ₹60).
+  - Verified live: `Customers` new-signup badge/banner, `admin-users` Edge Function (`set_phone` `9999000003` -> `9999000004`, `set_password`, `set_active` toggle) with zero 401s, multi-group switcher & cart clearing, shared stock enforcement & cancellation stock return, updated credential login, `Paid` + `Fulfilled` status & `By group` / `By product` totals, deep-link `/orders` reload, and `390x844` mobile layout.
+  - Cleaned up all temporary simulation users, orders, groups, and products in Supabase afterwards (leaving only `9446028420` `Riyan`).
+- **Glitch found & fixed:**
+  - Returning browsers with an older registered Workbox SW initially loaded the previous precached `index.html` after a deploy until a manual refresh. Added a one-time `controllerchange` reload listener in `src/main.tsx` (active only when `navigator.serviceWorker.controller` already existed on load).
+- **Tests run after `src/main.tsx` edit:**
+  - `npm run build` — passed (`tsc -b && vite build`)
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors on 74 files)
+  - `npm run test:unit` — 5 files, 76 passed
+  - `npm run test:e2e` — 36 passed (0 failed)
