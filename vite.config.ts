@@ -1,7 +1,41 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
+import { VitePWA } from 'vite-plugin-pwa'
+
+// To rename the app on phones, change `name` and `short_name` below.
+// `short_name` is the label under the home-screen icon.
+const THEME_COLOR = '#065f46' // emerald-800, the app's brand colour; keep in step with index.html
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  // The whole app is one ~530 kB file (150 kB over the wire), fine for this size.
+  build: { chunkSizeWarningLimit: 700 },
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      manifest: {
+        name: 'Community Orders',
+        short_name: 'Orders',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        theme_color: THEME_COLOR,
+        background_color: THEME_COLOR,
+        icons: [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        // Only the app's own files are cached. There is no runtimeCaching, so
+        // orders, stock and every other Supabase call always go to the network.
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/auth/, /^\/rest/, /^\/storage/, /^\/functions/],
+      },
+    }),
+  ],
 })
