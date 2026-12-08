@@ -45,7 +45,9 @@ export default function ProductForm({
         name: name.trim(),
         price_paise: pricePaise,
         description: description.trim() || null,
-        stock: stockNum,
+        // Stock moves with every order. Sending the number loaded with the list would undo
+        // orders placed while this form was open, so an edit sends it only if it was changed.
+        ...(product === null || stockNum !== product.stock ? { stock: stockNum } : {}),
         shown,
         photo_path: path,
       })

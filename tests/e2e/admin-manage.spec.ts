@@ -380,3 +380,39 @@ test('product form: an error clears when a field is edited', async ({ page }) =>
   await page.getByLabel('Name', { exact: true }).fill('x')
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
+
+test('product form: saving an edit keeps orders placed while the form was open', async ({ page }) => {
+  const tag = `E${rand()}`
+  tags.push(tag)
+  const name = `Tea ${tag}`
+  const { data } = await admin.from('products').insert({ name, price_paise: 5000, stock: 10 }).select()
+  const id = (data as { id: number }[])[0].id
+  const resident = await newResident(tag, 'Early', '5D')
+  const stockNow = async () => {
+    const { data: rows } = await admin.from('products').select('stock').eq('id', id)
+    return (rows as { stock: number }[])[0].stock
+  }
+
+  await adminPage(page)
+  await page.goto('/admin/products')
+  await productRow(page, name).getByRole('button', { name: `Edit ${name}` }).click()
+  await expect(page.getByLabel('Stock', { exact: true })).toHaveValue('10')
+
+  // A resident orders 3 while the admin is still typing.
+  const placed = await resident.client.rpc('place_order', { p_items: [{ product_id: id, quantity: 3 }] })
+  expect(placed.error).toBeNull()
+
+  const renamed = `Masala ${name}`
+  await page.getByLabel('Name', { exact: true }).fill(renamed)
+  await page.getByRole('button', { name: 'Save product' }).click()
+  await expect(productRow(page, renamed)).toBeVisible()
+  expect(await stockNow()).toBe(7)
+  await expect(productRow(page, renamed).getByRole('textbox', { name: `Stock of ${renamed}` })).toHaveValue('7')
+
+  // A stock the admin did type in the form is still saved.
+  await productRow(page, renamed).getByRole('button', { name: `Edit ${renamed}` }).click()
+  await page.getByLabel('Stock', { exact: true }).fill('20')
+  await page.getByRole('button', { name: 'Save product' }).click()
+  await expect(productRow(page, renamed).getByRole('textbox', { name: `Stock of ${renamed}` })).toHaveValue('20')
+  expect(await stockNow()).toBe(20)
+})

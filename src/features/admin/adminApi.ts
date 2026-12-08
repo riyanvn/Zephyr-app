@@ -40,7 +40,8 @@ export type ProductInput = {
   name: string
   price_paise: number
   description: string | null
-  stock: number
+  /** Left out on an edit that did not change it, so orders placed meanwhile keep their units. */
+  stock?: number
   shown: boolean
   photo_path: string | null
 }
