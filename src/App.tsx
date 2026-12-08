@@ -3,10 +3,12 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import AdminLayout from './features/admin/AdminLayout'
 import ByGroupPage from './features/admin/ByGroupPage'
 import ByProductPage from './features/admin/ByProductPage'
+import CustomerDetailPage from './features/admin/CustomerDetailPage'
+import CustomersPage from './features/admin/CustomersPage'
+import GroupDetailPage from './features/admin/GroupDetailPage'
+import GroupsPage from './features/admin/GroupsPage'
 import OrdersPage from './features/admin/OrdersPage'
 import ProductsAdminPage from './features/admin/ProductsAdminPage'
-import ResidentDetailPage from './features/admin/ResidentDetailPage'
-import ResidentsPage from './features/admin/ResidentsPage'
 import { AuthProvider } from './features/auth/AuthProvider'
 import LoginPage from './features/auth/LoginPage'
 import { RequireRole } from './features/auth/RequireRole'
@@ -40,8 +42,10 @@ export default function App() {
             <Route path="by-group" element={<ByGroupPage />} />
             <Route path="by-product" element={<ByProductPage />} />
             <Route path="products" element={<ProductsAdminPage />} />
-            <Route path="residents" element={<ResidentsPage />} />
-            <Route path="residents/:id" element={<ResidentDetailPage />} />
+            <Route path="customers" element={<CustomersPage />} />
+            <Route path="customers/:id" element={<CustomerDetailPage />} />
+            <Route path="groups" element={<GroupsPage />} />
+            <Route path="groups/:id" element={<GroupDetailPage />} />
           </Route>
           <Route path="/admin/*" element={<Navigate to="/admin/orders" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

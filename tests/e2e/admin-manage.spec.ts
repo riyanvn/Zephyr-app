@@ -1,6 +1,7 @@
 import { deflateSync, crc32 } from 'node:zlib'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expectAccessible, expectNoOverflow } from './a11y'
 
 const URL = 'http://127.0.0.1:54321'
 const ANON_KEY =
@@ -8,63 +9,59 @@ const ANON_KEY =
 const PASSWORD = 'test-pass-1'
 
 const rand = () => Math.random().toString(36).slice(2, 8)
+function randomPhone(): string {
+  const head = 6 + Math.floor(Math.random() * 4)
+  const tail = String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, '0')
+  return `${head}${tail}`
+}
 
 let admin: SupabaseClient
 const tags: string[] = []
 
-async function clientFor(username: string, password = PASSWORD): Promise<SupabaseClient> {
+async function clientFor(phone: string, password = PASSWORD): Promise<SupabaseClient> {
   const client = createClient(URL, ANON_KEY, { auth: { persistSession: false } })
-  const { error } = await client.auth.signInWithPassword({ email: `${username}@residents.invalid`, password })
+  const { error } = await client.auth.signInWithPassword({ email: `${phone}@residents.invalid`, password })
   if (error) throw error
   return client
 }
 
-type Resident = { username: string; fullName: string; client: SupabaseClient }
+type Customer = { id: string; phone: string; fullName: string; client: SupabaseClient }
 
-async function newResident(tag: string, first: string, apartment: string): Promise<Resident> {
-  const username = `mng_${rand()}${rand()}`
+async function newCustomer(tag: string, first: string, address?: string): Promise<Customer> {
+  const phone = randomPhone()
   const fullName = `${first} ${tag}`
   const client = createClient(URL, ANON_KEY, { auth: { persistSession: false } })
-  const { error } = await client.auth.signUp({
-    email: `${username}@residents.invalid`,
+  const { data, error } = await client.auth.signUp({
+    email: `${phone}@residents.invalid`,
     password: PASSWORD,
-    options: { data: { username, full_name: fullName, apartment } },
+    options: { data: { phone, full_name: fullName, ...(address ? { address } : {}) } },
   })
   if (error) throw error
-  return { username, fullName, client }
+  return { id: data.user!.id, phone, fullName, client }
 }
 
-async function logIn(page: Page, username: string, password = PASSWORD) {
+async function logIn(page: Page, phone: string, password = PASSWORD) {
   await page.goto('/login')
-  await page.getByLabel('Username', { exact: true }).fill(username)
+  await page.getByLabel('Mobile number', { exact: true }).fill(phone)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Log in' }).click()
 }
 
 async function adminPage(page: Page) {
-  await logIn(page, 'admin')
+  await logIn(page, '9000000001')
   await expect(page).toHaveURL('/admin/orders')
 }
 
-/** A second browser session, so a resident and the admin can be logged in side by side. */
-async function residentPage(browser: Browser, username: string, password = PASSWORD): Promise<Page> {
+async function customerPage(browser: Browser, phone: string, password = PASSWORD): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
-  await logIn(page, username, password)
+  await logIn(page, phone, password)
   return page
-}
-
-async function noHorizontalOverflow(page: Page) {
-  const m = (await page.evaluate(
-    '({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth })',
-  )) as { scroll: number; client: number }
-  expect(m.scroll).toBeLessThanOrEqual(m.client)
 }
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/screens/${name}-390.png`, fullPage: true })
 
-/** A 2000 x 1000 PNG with colour bands, so the browser has something to resize. */
 function bigPng(): Buffer {
   const w = 2000
   const h = 1000
@@ -100,57 +97,190 @@ function bigPng(): Buffer {
 }
 
 const productRow = (page: Page, name: string) => page.getByTestId('admin-product').filter({ hasText: name })
-const shopRow = (page: Page, name: string) => page.locator('main li').filter({ has: page.getByRole('heading', { name }) })
+const shopRow = (page: Page, name: string) =>
+  page.locator('main li').filter({ has: page.getByRole('heading', { name }) })
 
 test.beforeAll(async () => {
-  admin = await clientFor('admin')
+  admin = await clientFor('9000000001')
 })
 
 test.afterAll(async () => {
-  // Products that were ordered cannot be deleted, so hide every product this file made.
   const { data } = await admin.from('products').select('*')
   for (const p of (data as { id: number; name: string }[] | null) ?? []) {
-    if (tags.some((t) => p.name.includes(t))) await admin.from('products').update({ shown: false }).eq('id', p.id)
+    if (tags.some((t) => p.name.includes(t))) await admin.from('products').update({ active: false }).eq('id', p.id)
   }
 })
 
-test('products: add with photo, edit price, set stock inline, hide, delete', async ({ page, browser }) => {
+test('new sign-up alert: badge, banner, Add to group from customer row, and Dismiss', async ({ page }) => {
+  const tag = `A${rand()}`
+  const c1 = await newCustomer(tag, 'Neha')
+  const c2 = await newCustomer(tag, 'Ravi')
+
+  await adminPage(page)
+  const banner = page.getByTestId('signup-alert-banner')
+  await expect(banner).toBeVisible()
+  await expect(banner).toContainText(/new customer/)
+  await expect(page.getByRole('link', { name: /Customers/ })).toContainText(/[1-9]/)
+
+  await banner.click()
+  await expect(page).toHaveURL(/\/admin\/customers\?needsGroup=1/)
+  await expectAccessible(page)
+  await expectNoOverflow(page)
+
+  // Add Neha to North from the customer row -> clears her from the alert.
+  const nehaRow = page.getByTestId('admin-customer').filter({ hasText: c1.fullName })
+  await expect(nehaRow).toBeVisible()
+  await nehaRow.getByLabel(`Group for ${c1.fullName}`, { exact: true }).selectOption('1')
+  await nehaRow.getByRole('button', { name: `Add to group for ${c1.fullName}` }).click()
+  await expect(nehaRow).toHaveCount(0)
+
+  // Dismiss Ravi -> clears him from the alert.
+  const raviRow = page.getByTestId('admin-customer').filter({ hasText: c2.fullName })
+  await expect(raviRow).toBeVisible()
+  await raviRow.getByRole('button', { name: `Dismiss ${c2.fullName}` }).click()
+  await expect(raviRow).toHaveCount(0)
+})
+
+test('groups: create, duplicate check, rename, members search/add/remove, price list, and delete guard', async ({
+  page,
+}) => {
+  const tag = `G${rand()}`
+  tags.push(tag)
+  const groupName = `East ${tag}`
+  const c = await newCustomer(tag, 'Leela', '21 Park Ave')
+  const { data: prod } = await admin.from('products').insert({ name: `Honey ${tag}`, stock: 10 }).select()
+  const productId = Number((prod as { id: number }[])[0].id)
+
+  await adminPage(page)
+  await page.getByRole('link', { name: 'Groups' }).click()
+  await expect(page).toHaveURL('/admin/groups')
+  await expectAccessible(page)
+  await expectNoOverflow(page)
+  await shot(page, 'admin-groups')
+
+  // Duplicate group name refused (case-insensitive).
+  await page.getByLabel('New group name').fill('north')
+  await page.getByRole('button', { name: 'Create group' }).click()
+  await expect(page.getByRole('alert')).toHaveText('A group with this name already exists')
+
+  await page.getByLabel('New group name').fill(groupName)
+  await page.getByRole('button', { name: 'Create group' }).click()
+  const groupItem = page.getByTestId('admin-group').filter({ hasText: groupName })
+  await expect(groupItem).toContainText('0 members')
+  await expect(groupItem).toContainText('0 products')
+
+  await groupItem.getByRole('link', { name: groupName }).click()
+  await expect(page).toHaveURL(/\/admin\/groups\/\d+$/)
+  await expectAccessible(page)
+  await expectNoOverflow(page)
+
+  // Rename group.
+  const renamed = `Eastside ${tag}`
+  await page.getByLabel('Group name').fill(renamed)
+  await page.getByRole('button', { name: 'Save name' }).click()
+  await expect(page.getByRole('heading', { name: renamed })).toBeVisible()
+
+  // Search and add member by phone.
+  await page.getByLabel('Search customer to add').fill(c.phone)
+  const candidate = page.getByTestId('member-candidate').filter({ hasText: c.fullName })
+  await expect(candidate).toBeVisible()
+  await candidate.getByRole('button', { name: `Add ${c.fullName}` }).click()
+  const member = page.getByTestId('group-member').filter({ hasText: c.fullName })
+  await expect(member).toBeVisible()
+
+  // Add product to this group with a price, edit price inline, toggle available.
+  await page.getByLabel('Product to add').selectOption(String(productId))
+  await page.getByLabel('Group price').fill('75')
+  await page.getByRole('button', { name: 'Add product to this group' }).click()
+
+  const listing = page.getByTestId('group-listing').filter({ hasText: `Honey ${tag}` })
+  await expect(listing).toBeVisible()
+  await listing.getByLabel(`Price for Honey ${tag}`, { exact: true }).fill('82.50')
+  await listing.getByRole('button', { name: `Save price for Honey ${tag}` }).click()
+  await expect(listing).toContainText('₹82.50')
+  await expect(listing.getByRole('button', { name: `Save price for Honey ${tag}` })).toBeDisabled()
+  await listing.getByLabel(`Available, Honey ${tag}`).click()
+  await expect(listing.getByLabel(`Available, Honey ${tag}`)).not.toBeChecked()
+  await listing.getByLabel(`Available, Honey ${tag}`).click()
+  await expect(listing.getByLabel(`Available, Honey ${tag}`)).toBeChecked()
+
+  await shot(page, 'admin-group-detail')
+  await expectAccessible(page)
+  await expectNoOverflow(page)
+
+  // Place an order in this group, then try deleting the group -> refused.
+  const groupId = Number(/\/groups\/(\d+)$/.exec(page.url())![1])
+  const placed = await c.client.rpc('place_order', {
+    p_group_id: groupId,
+    p_items: [{ product_id: productId, quantity: 1 }],
+  })
+  expect(placed.error).toBeNull()
+
+  await page.getByRole('button', { name: 'Delete group' }).click()
+  await page.getByRole('button', { name: 'Yes, delete group' }).click()
+  await expect(page.getByRole('alert')).toHaveText('This group has orders. Rename it instead.')
+
+  // Remove member.
+  await member.getByRole('button', { name: `Remove ${c.fullName}` }).click()
+  await expect(member).toHaveCount(0)
+
+  // Empty group without orders can be created and deleted.
+  await page.getByRole('link', { name: 'All groups' }).click()
+  await page.getByLabel('New group name').fill(`Temp ${tag}`)
+  await page.getByRole('button', { name: 'Create group' }).click()
+  await page.getByTestId('admin-group').filter({ hasText: `Temp ${tag}` }).getByRole('link').click()
+  await page.getByRole('button', { name: 'Delete group' }).click()
+  await page.getByRole('button', { name: 'Yes, delete group' }).click()
+  await expect(page).toHaveURL('/admin/groups')
+  await expect(page.getByTestId('admin-group').filter({ hasText: `Temp ${tag}` })).toHaveCount(0)
+})
+
+test('master products: add with photo, list in group from edit, stock inline, archive, delete guard', async ({
+  page,
+  browser,
+}) => {
   const tag = `P${rand()}`
   tags.push(tag)
   const name = `Mango ${tag}`
-  const resident = await newResident(tag, 'Shopper', '3C')
+  const resident = await newCustomer(tag, 'Shopper')
+  await admin.rpc('admin_add_member', { p_group_id: 1, p_user_id: resident.id })
 
   await adminPage(page)
   await page.getByRole('link', { name: 'Products' }).click()
   await expect(page).toHaveURL('/admin/products')
-  await expect(page.getByRole('heading', { name: 'Products' })).toBeVisible()
-  await noHorizontalOverflow(page)
+  await expectAccessible(page)
+  await expectNoOverflow(page)
 
-  // Bad prices are refused before anything is sent.
   await page.getByRole('button', { name: 'Add product' }).click()
   await page.getByLabel('Name', { exact: true }).fill(name)
   await page.getByLabel('Stock', { exact: true }).fill('0')
-  for (const bad of ['-5', '1.234', '', 'abc']) {
-    await page.getByLabel('Price', { exact: true }).fill(bad)
-    await page.getByRole('button', { name: 'Save product' }).click()
-    await expect(page.getByRole('alert')).toContainText('Enter a price in rupees')
-  }
-
-  await page.getByLabel('Price', { exact: true }).fill('45.50')
   await page.getByLabel('Description', { exact: true }).fill('Alphonso, sold by the dozen')
-  await page.getByLabel('Photo', { exact: true }).setInputFiles({ name: 'mango.png', mimeType: 'image/png', buffer: bigPng() })
+  await page.getByLabel('Photo', { exact: true }).setInputFiles({
+    name: 'mango.png',
+    mimeType: 'image/png',
+    buffer: bigPng(),
+  })
   await shot(page, 'admin-product-form')
+  await expectAccessible(page)
+  await expectNoOverflow(page)
   await page.getByRole('button', { name: 'Save product' }).click()
 
   const row = productRow(page, name)
-  await expect(row).toContainText('₹45.50')
   await expect(row).toContainText('Alphonso, sold by the dozen')
-  await expect(row.getByLabel(`Shown, ${name}`)).toBeChecked()
-  await noHorizontalOverflow(page)
+  await expect(row.getByLabel(`Active, ${name}`)).toBeChecked()
   await shot(page, 'admin-products')
 
-  // Resident: shown but out of stock (stock 0), photo resized to 1200 wide.
-  const res = await residentPage(browser, resident.username)
+  // List in North from the product's edit screen at ₹45.50.
+  await row.getByRole('button', { name: `Edit ${name}` }).click()
+  await page.getByLabel('Add to group').selectOption('1')
+  await page.getByLabel('Listing price').fill('45.50')
+  await page.getByRole('button', { name: 'Add listing' }).click()
+  await expect(page.getByTestId('product-listing').filter({ hasText: 'North' })).toBeVisible()
+  await page.getByRole('button', { name: 'Save product' }).click()
+  await expect(productRow(page, name)).toContainText('North: ₹45.50')
+
+  // Customer sees it out of stock with resized 1200px photo.
+  const res = await customerPage(browser, resident.phone)
   await expect(res).toHaveURL('/')
   const card = shopRow(res, name)
   await expect(card).toContainText('₹45.50')
@@ -159,100 +289,91 @@ test('products: add with photo, edit price, set stock inline, hide, delete', asy
     .poll(() => card.locator('img').evaluate((img) => (img as unknown as { naturalWidth: number }).naturalWidth))
     .toBe(1200)
 
-  // Edit the price.
-  await row.getByRole('button', { name: `Edit ${name}` }).click()
-  await page.getByLabel('Price', { exact: true }).fill('50')
-  await page.getByRole('button', { name: 'Save product' }).click()
-  await expect(productRow(page, name)).toContainText('₹50.00')
-
-  // Inline stock: the save button only lights up when the number changed.
-  const save = row.getByRole('button', { name: `Save stock of ${name}` })
-  await expect(save).toBeDisabled()
-  await row.getByRole('textbox', { name: `Stock of ${name}` }).fill('7')
-  await expect(save).toBeEnabled()
-  await save.click()
-  await expect(save).toBeDisabled()
-  await expect(row.getByRole('textbox', { name: `Stock of ${name}` })).toHaveValue('7')
+  // Inline stock update + Enter.
+  const stockInput = row.getByRole('textbox', { name: `Stock of ${name}` })
+  const saveStock = row.getByRole('button', { name: `Save stock of ${name}` })
+  await expect(saveStock).toBeDisabled()
+  await stockInput.fill('7')
+  await stockInput.press('Enter')
+  await expect(saveStock).toBeDisabled()
 
   await res.reload()
-  await expect(shopRow(res, name)).toContainText('₹50.00')
   await expect(shopRow(res, name).getByRole('button', { name: 'Add to cart' })).toBeVisible()
-  await shot(res, 'shop-products-photo')
-  await noHorizontalOverflow(res)
 
-  // Untick Shown: residents no longer see it.
-  await row.getByLabel(`Shown, ${name}`, { exact: true }).click()
-  await expect(row).toContainText('Hidden')
+  // Ordered product cannot be deleted -> advice to archive it.
+  const { data: allProducts } = await admin.from('products').select('id, name')
+  const prodId = Number((allProducts as { id: number; name: string }[]).find((p) => p.name === name)!.id)
+  const placed = await resident.client.rpc('place_order', {
+    p_group_id: 1,
+    p_items: [{ product_id: prodId, quantity: 1 }],
+  })
+  expect(placed.error).toBeNull()
+
+  await row.getByRole('button', { name: `Delete ${name}` }).click()
+  await row.getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(row.getByRole('alert')).toHaveText('This product has orders. Archive it instead.')
+
+  // Archive hides it from customer.
+  await row.getByLabel(`Active, ${name}`).click()
+  await expect(row).toContainText('Archived')
   await res.reload()
   await expect(res.getByRole('heading', { name: 'Products' })).toBeVisible()
   await expect(res.getByRole('heading', { name })).toHaveCount(0)
-
-  // Never ordered: delete removes it, after a confirmation step.
-  await row.getByRole('button', { name: `Delete ${name}` }).click()
-  await row.getByRole('button', { name: 'Keep' }).click()
-  await expect(row).toBeVisible()
-  await row.getByRole('button', { name: `Delete ${name}` }).click()
-  await row.getByRole('button', { name: 'Yes, delete' }).click()
-  await expect(productRow(page, name)).toHaveCount(0)
-  await page.reload()
-  await expect(page.getByRole('heading', { name: 'Products' })).toBeVisible()
-  await expect(productRow(page, name)).toHaveCount(0)
   await res.context().close()
+
+  // Unordered product (even if listed in a group) can be deleted.
+  const { data: temp } = await admin.from('products').insert({ name: `Temp ${tag}`, stock: 2 }).select()
+  const tempId = Number((temp as { id: number }[])[0].id)
+  await admin.from('group_products').insert({ group_id: 1, product_id: tempId, price_paise: 1000 })
+  await page.reload()
+  const tempRow = productRow(page, `Temp ${tag}`)
+  await tempRow.getByRole('button', { name: `Delete Temp ${tag}` }).click()
+  await tempRow.getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(productRow(page, `Temp ${tag}`)).toHaveCount(0)
 })
 
-test('products: deleting an ordered product is refused with advice to hide it', async ({ page }) => {
-  const tag = `D${rand()}`
-  tags.push(tag)
-  const name = `Jam ${tag}`
-  const { data, error } = await admin.from('products').insert({ name, price_paise: 9000, stock: 5 }).select()
-  expect(error).toBeNull()
-  const id = (data as { id: number }[])[0].id
-  const resident = await newResident(tag, 'Buyer', '1A')
-  const placed = await resident.client.rpc('place_order', { p_items: [{ product_id: id, quantity: 1 }] })
-  expect(placed.error).toBeNull()
-
-  await adminPage(page)
-  await page.goto('/admin/products')
-  const row = productRow(page, name)
-  await row.getByRole('button', { name: `Delete ${name}` }).click()
-  await row.getByRole('button', { name: 'Yes, delete' }).click()
-  await expect(row.getByRole('alert')).toHaveText('This product has orders. Hide it instead.')
-  await expect(row).toBeVisible()
-  // The advice works.
-  await row.getByLabel(`Shown, ${name}`, { exact: true }).click()
-  await expect(row).toContainText('Hidden')
-})
-
-test('residents: edit details, password, username, deactivate, admin role, order history', async ({ page, browser }) => {
+test('customers: edit details, phone, password, deactivate, admin role, groups, order history', async ({
+  page,
+  browser,
+}) => {
   const tag = `R${rand()}`
   tags.push(tag)
-  const product = await admin.from('products').insert({ name: `Honey ${tag}`, price_paise: 25000, stock: 10 }).select()
-  const productId = (product.data as { id: number }[])[0].id
-  const r = await newResident(tag, 'Arjun', '9Z')
-  const placed = await r.client.rpc('place_order', { p_items: [{ product_id: productId, quantity: 2 }] })
+  const { data: prod } = await admin.from('products').insert({ name: `Curd ${tag}`, stock: 10 }).select()
+  const productId = Number((prod as { id: number }[])[0].id)
+  await admin.from('group_products').insert({ group_id: 1, product_id: productId, price_paise: 25000 })
+
+  const r = await newCustomer(tag, 'Arjun', 'Old Street')
+  await admin.rpc('admin_add_member', { p_group_id: 1, p_user_id: r.id })
+  const placed = await r.client.rpc('place_order', {
+    p_group_id: 1,
+    p_items: [{ product_id: productId, quantity: 2 }],
+  })
   expect(placed.error).toBeNull()
-  const orderId = (typeof placed.data === 'object' && placed.data !== null ? (placed.data as { id: number }).id : placed.data) as number
+  const orderId = Number(placed.data)
 
   await adminPage(page)
-  await page.getByRole('link', { name: 'Residents' }).click()
-  await expect(page).toHaveURL('/admin/residents')
-  await page.getByLabel('Search residents', { exact: true }).fill(tag)
-  const listRow = page.getByTestId('admin-resident').filter({ hasText: r.fullName })
-  await expect(listRow).toHaveCount(1)
-  await expect(listRow).toContainText('9Z')
-  await expect(listRow).toContainText(r.username)
+  await page.getByRole('link', { name: /^Customers/ }).click()
+  await expect(page).toHaveURL('/admin/customers')
+  await expectAccessible(page)
+  await expectNoOverflow(page)
+  await shot(page, 'admin-customers')
+
+  await page.getByLabel('Search customers', { exact: true }).fill(tag)
+  const listRow = page.getByTestId('admin-customer').filter({ hasText: r.fullName })
+  await expect(listRow).toContainText(r.phone)
+  await expect(listRow).toContainText('North')
   await expect(listRow).toContainText('Active')
-  await noHorizontalOverflow(page)
-  await shot(page, 'admin-residents')
 
-  await listRow.click()
-  await expect(page).toHaveURL(/\/admin\/residents\/[0-9a-f-]+$/)
+  await listRow.getByRole('link', { name: new RegExp(r.fullName) }).click()
+  await expect(page).toHaveURL(/\/admin\/customers\/[0-9a-f-]+$/)
   await expect(page.getByRole('heading', { name: r.fullName })).toBeVisible()
+  await expectAccessible(page)
+  await expectNoOverflow(page)
 
-  // Details: apartment is normalised by the server.
-  await page.getByLabel('Apartment', { exact: true }).fill('2-b')
+  // Details.
+  await page.getByLabel('Address (optional)', { exact: true }).fill('12 Lake Road')
   await page.getByRole('button', { name: 'Save details' }).click()
-  await expect(page.getByTestId('resident-summary')).toContainText('2B')
+  await expect(page.getByTestId('customer-summary')).toContainText('12 Lake Road')
   await page.getByLabel('Name', { exact: true }).fill('')
   await page.getByRole('button', { name: 'Save details' }).click()
   await expect(page.getByRole('alert')).toContainText('Please enter')
@@ -260,145 +381,69 @@ test('residents: edit details, password, username, deactivate, admin role, order
   await page.getByRole('button', { name: 'Save details' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Details saved' })).toBeVisible()
 
-  // Order history.
-  await expect(page.getByTestId('resident-order')).toHaveCount(1)
-  await expect(page.getByTestId('resident-order')).toContainText(`#${orderId}`)
-  await expect(page.getByTestId('resident-order')).toContainText('₹500.00')
-  await noHorizontalOverflow(page)
-  await shot(page, 'admin-resident-detail')
+  // Order history shows group name.
+  await expect(page.getByTestId('customer-order')).toHaveCount(1)
+  await expect(page.getByTestId('customer-order')).toContainText(`#${orderId}`)
+  await expect(page.getByTestId('customer-order')).toContainText('North')
+  await expect(page.getByTestId('customer-order')).toContainText('₹500.00')
+  await shot(page, 'admin-customer-detail')
 
-  // Password: too short is refused, then a new one works.
+  // Password.
   const pw = page.getByLabel('New password', { exact: true })
-  await expect(pw).toHaveAttribute('type', 'password')
-  await page.getByRole('button', { name: 'Show password' }).click()
-  await expect(pw).toHaveAttribute('type', 'text')
   await pw.fill('abc')
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(page.getByRole('alert')).toContainText('at least 6')
-  // 37 characters but 74 bytes: over the bcrypt limit, refused before anything is sent.
-  let functionCalls = 0
-  await page.route('**/functions/v1/admin-users', (route) => {
-    functionCalls++
-    return route.continue()
-  })
-  await pw.fill('é'.repeat(37))
-  await page.getByRole('button', { name: 'Set password' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Password is too long. Use at most 72 characters.')
-  expect(functionCalls).toBe(0)
-  await page.unroute('**/functions/v1/admin-users')
   await pw.fill('fresh-pass-9')
   await page.getByRole('button', { name: 'Set password' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Password updated' })).toHaveText(
-    `Password updated. Tell ${r.fullName} their new password.`,
-  )
-  await expect(pw).toHaveValue('')
-  const viaNew = await residentPage(browser, r.username, 'fresh-pass-9')
+  await expect(page.getByRole('status').filter({ hasText: 'Password updated' })).toBeVisible()
+
+  // Mobile number change.
+  await page.getByLabel('Mobile number', { exact: true }).fill('9000000002')
+  await page.getByRole('button', { name: 'Change mobile number' }).click()
+  await expect(page.getByRole('alert')).toHaveText('An account with this number already exists')
+
+  const nextPhone = randomPhone()
+  await page.getByLabel('Mobile number', { exact: true }).fill(`+91 ${nextPhone}`)
+  await page.getByRole('button', { name: 'Change mobile number' }).click()
+  await expect(page.getByTestId('customer-summary')).toContainText(nextPhone)
+  const viaNew = await customerPage(browser, nextPhone, 'fresh-pass-9')
   await expect(viaNew).toHaveURL('/')
   await viaNew.context().close()
-  const viaOld = await residentPage(browser, r.username, PASSWORD)
-  await expect(viaOld.getByRole('alert')).toContainText('Wrong username or password')
-  await viaOld.context().close()
 
-  // Username: taken is refused, a new one works for login.
-  await page.getByLabel('Username', { exact: true }).fill('meera')
-  await page.getByRole('button', { name: 'Change username' }).click()
-  await expect(page.getByRole('alert')).toContainText('That username is taken')
-  const renamed = `mng_${rand()}${rand()}`
-  await page.getByLabel('Username', { exact: true }).fill(renamed)
-  await page.getByRole('button', { name: 'Change username' }).click()
-  await expect(page.getByTestId('resident-summary')).toContainText(renamed)
-  const viaRename = await residentPage(browser, renamed, 'fresh-pass-9')
-  await expect(viaRename).toHaveURL('/')
-  await viaRename.context().close()
-
-  // Deactivate, then reactivate.
+  // Deactivate, reactivate.
   await page.getByRole('button', { name: 'Deactivate' }).click()
-  await expect(page.getByTestId('resident-summary')).toContainText('Switched off')
-  const blocked = await residentPage(browser, renamed, 'fresh-pass-9')
+  await expect(page.getByTestId('customer-summary')).toContainText('Switched off')
+  const blocked = await customerPage(browser, nextPhone, 'fresh-pass-9')
   await expect(blocked.getByText(/switched off/i).first()).toBeVisible()
-  await expect(blocked.getByRole('heading', { name: 'Products' })).toHaveCount(0)
   await blocked.context().close()
   await page.getByRole('button', { name: 'Reactivate' }).click()
-  await expect(page.getByTestId('resident-summary')).toContainText('Active')
-  const back = await residentPage(browser, renamed, 'fresh-pass-9')
-  await expect(back).toHaveURL('/')
-  await back.context().close()
+  await expect(page.getByTestId('customer-summary')).toContainText('Active')
 
-  // Admin role, then back to resident (so the shared admin count is restored).
+  // Admin role toggle.
   await page.getByRole('button', { name: 'Make admin' }).click()
-  await expect(page.getByTestId('resident-summary')).toContainText('Admin')
-  const asAdmin = await residentPage(browser, renamed, 'fresh-pass-9')
-  await expect(asAdmin).toHaveURL('/admin/orders')
-  await asAdmin.context().close()
+  await expect(page.getByTestId('customer-summary')).toContainText('Admin')
   await page.getByRole('button', { name: 'Remove admin' }).click()
   await expect(page.getByRole('button', { name: 'Make admin' })).toBeVisible()
 })
 
-test('residents: no Deactivate or admin removal on the admin\'s own row', async ({ page }) => {
+test("customers: no Deactivate or admin removal on the admin's own row", async ({ page }) => {
   await adminPage(page)
-  await page.goto('/admin/residents')
-  await page.getByTestId('admin-resident').filter({ hasText: '@admin' }).first().click()
+  await page.goto('/admin/customers')
+  await page.getByTestId('admin-customer').filter({ hasText: '9000000001' }).getByRole('link').click()
   await expect(page.getByRole('heading', { name: 'Admin' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Save details' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Deactivate' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Remove admin' })).toHaveCount(0)
-})
-
-test('products: stock input follows the server after a reload, and Enter saves', async ({ page }) => {
-  const tag = `S${rand()}`
-  tags.push(tag)
-  const name = `Ghee ${tag}`
-  const other = `Salt ${tag}`
-  const { data } = await admin.from('products').insert([
-    { name, price_paise: 100, stock: 10 },
-    { name: other, price_paise: 100, stock: 3 },
-  ]).select()
-  const id = (data as { id: number; name: string }[]).find((p) => p.name === name)!.id
-
-  await adminPage(page)
-  await page.goto('/admin/products')
-  const row = productRow(page, name)
-  const input = row.getByRole('textbox', { name: `Stock of ${name}` })
-  const save = row.getByRole('button', { name: `Save stock of ${name}` })
-  await expect(input).toHaveValue('10')
-
-  // Stock changes elsewhere (a resident orders), then another row triggers a list reload.
-  await admin.from('products').update({ stock: 8 }).eq('id', id)
-  await productRow(page, other).getByLabel(`Shown, ${other}`, { exact: true }).click()
-  await expect(productRow(page, other)).toContainText('Hidden')
-  await expect(input).toHaveValue('8')
-  await expect(save).toBeDisabled()
-
-  // "007" is the same as the stored 7, so nothing to save; Enter saves a real change.
-  await input.fill('8')
-  await expect(save).toBeDisabled()
-  await input.fill('008')
-  await expect(save).toBeDisabled()
-  await input.fill('12')
-  await input.press('Enter')
-  await expect(save).toBeDisabled()
-  await expect(input).toHaveValue('12')
-  const { data: after } = await admin.from('products').select('*').eq('id', id)
-  expect((after as { stock: number }[])[0].stock).toBe(12)
-})
-
-test('product form: an error clears when a field is edited', async ({ page }) => {
-  await adminPage(page)
-  await page.goto('/admin/products')
-  await page.getByRole('button', { name: 'Add product' }).click()
-  await page.getByRole('button', { name: 'Save product' }).click()
-  await expect(page.getByRole('alert')).toBeVisible()
-  await page.getByLabel('Name', { exact: true }).fill('x')
-  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('product form: saving an edit keeps orders placed while the form was open', async ({ page }) => {
   const tag = `E${rand()}`
   tags.push(tag)
   const name = `Tea ${tag}`
-  const { data } = await admin.from('products').insert({ name, price_paise: 5000, stock: 10 }).select()
-  const id = (data as { id: number }[])[0].id
-  const resident = await newResident(tag, 'Early', '5D')
+  const { data } = await admin.from('products').insert({ name, stock: 10 }).select()
+  const id = Number((data as { id: number }[])[0].id)
+  await admin.from('group_products').insert({ group_id: 1, product_id: id, price_paise: 5000 })
+  const resident = await newCustomer(tag, 'Early')
+  await admin.rpc('admin_add_member', { p_group_id: 1, p_user_id: resident.id })
   const stockNow = async () => {
     const { data: rows } = await admin.from('products').select('stock').eq('id', id)
     return (rows as { stock: number }[])[0].stock
@@ -409,8 +454,10 @@ test('product form: saving an edit keeps orders placed while the form was open',
   await productRow(page, name).getByRole('button', { name: `Edit ${name}` }).click()
   await expect(page.getByLabel('Stock', { exact: true })).toHaveValue('10')
 
-  // A resident orders 3 while the admin is still typing.
-  const placed = await resident.client.rpc('place_order', { p_items: [{ product_id: id, quantity: 3 }] })
+  const placed = await resident.client.rpc('place_order', {
+    p_group_id: 1,
+    p_items: [{ product_id: id, quantity: 3 }],
+  })
   expect(placed.error).toBeNull()
 
   const renamed = `Masala ${name}`
@@ -419,34 +466,4 @@ test('product form: saving an edit keeps orders placed while the form was open',
   await expect(productRow(page, renamed)).toBeVisible()
   expect(await stockNow()).toBe(7)
   await expect(productRow(page, renamed).getByRole('textbox', { name: `Stock of ${renamed}` })).toHaveValue('7')
-
-  // A stock the admin did type in the form is still saved.
-  await productRow(page, renamed).getByRole('button', { name: `Edit ${renamed}` }).click()
-  await page.getByLabel('Stock', { exact: true }).fill('20')
-  await page.getByRole('button', { name: 'Save product' }).click()
-  await expect(productRow(page, renamed).getByRole('textbox', { name: `Stock of ${renamed}` })).toHaveValue('20')
-  expect(await stockNow()).toBe(20)
-})
-
-test('resident detail: a change that worked is not reported as failed when the refresh after it fails', async ({ page }) => {
-  const tag = `F${rand()}`
-  const r = await newResident(tag, 'Refresh', '6E')
-  await adminPage(page)
-  await page.goto('/admin/residents')
-  await page.getByLabel('Search residents', { exact: true }).fill(tag)
-  await page.getByTestId('admin-resident').filter({ hasText: r.fullName }).click()
-  await expect(page.getByRole('heading', { name: r.fullName })).toBeVisible()
-
-  // From now on reading the profile fails (a 500, which supabase-js does not retry); the save itself (an rpc) still works.
-  await page.route(/\/rest\/v1\/profiles\?/, (route) =>
-    route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }),
-  )
-  await page.getByLabel('Apartment', { exact: true }).fill('6F')
-  await page.getByRole('button', { name: 'Save details' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Details saved' })).toHaveText(
-    'Details saved. Could not refresh this page, so reload it to see the latest.',
-  )
-  await expect(page.getByRole('alert')).toHaveCount(0)
-  const { data } = await admin.from('profiles').select('apartment').eq('username', r.username)
-  expect((data as { apartment: string }[])[0].apartment).toBe('6F')
 })

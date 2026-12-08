@@ -15,3 +15,16 @@ export function useAdminData(): AdminData {
   if (!ctx) throw new Error('useAdminData must be used inside <AdminLayout>')
   return ctx
 }
+
+export type AdminAlerts = {
+  needsGroupCount: number
+  refreshAlerts: () => Promise<void>
+}
+
+export const AdminAlertsContext = createContext<AdminAlerts | null>(null)
+
+export function useAdminAlerts(): AdminAlerts {
+  const ctx = useContext(AdminAlertsContext)
+  if (!ctx) throw new Error('useAdminAlerts must be used inside <AdminLayout>')
+  return ctx
+}

@@ -5,17 +5,6 @@ export type CustomerGroup = {
   name: string
 }
 
-/** v1 admin shape kept until Task 6 updates admin product screens. */
-export type Product = {
-  id: number
-  name: string
-  price_paise: number
-  description: string | null
-  photo_path: string | null
-  stock: number
-  shown: boolean
-}
-
 export type CatalogueProduct = {
   product_id: number
   name: string

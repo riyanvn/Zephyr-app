@@ -1,15 +1,55 @@
-import type { Profile, Role } from '../../lib/auth'
+import type { Role } from '../../lib/auth'
 import { friendlyError, friendlyErrorAsync } from '../../lib/errors'
 import type { AdminOrder, OrderStatus } from '../../lib/grouping'
 import { supabase } from '../../lib/supabase'
-import type { Product } from '../shop/products'
 
-// Each function throws the Supabase error, so callers can show friendlyError(e).
+export type AdminProduct = {
+  id: number
+  name: string
+  description: string | null
+  photo_path: string | null
+  stock: number
+  active: boolean
+}
 
-/**
- * Every order in the range, newest first. admin_orders returns one jsonb array rather than rows,
- * because the Data API cuts row sets at max_rows (1000) without telling us.
- */
+export type AdminGroup = {
+  id: number
+  name: string
+  created_at: string
+}
+
+export type GroupMemberRow = {
+  group_id: number
+  user_id: string
+  added_at: string
+}
+
+export type GroupProductRow = {
+  group_id: number
+  product_id: number
+  price_paise: number
+  available: boolean
+}
+
+export type AdminCustomer = {
+  id: string
+  full_name: string
+  phone: string
+  address: string | null
+  role: Role
+  active: boolean
+  created_at: string
+  groups: { id: number; name: string }[]
+  needs_group: boolean
+}
+
+/** An error whose message is already fit to show to the admin. */
+export class FriendlyError extends Error {}
+
+export const shownError = (e: unknown): string => (e instanceof FriendlyError ? e.message : friendlyError(e))
+
+// Orders
+
 export async function fetchAdminOrders(from: string | null, to: string | null): Promise<AdminOrder[]> {
   const args: { p_from?: string; p_to?: string } = {}
   if (from) args.p_from = from
@@ -34,62 +74,62 @@ export async function setOrderRefunded(orderId: number, refunded: boolean): Prom
   if (error) throw error
 }
 
-// Products
+// Master products
 
 export type ProductInput = {
   name: string
-  price_paise: number
   description: string | null
   /** Left out on an edit that did not change it, so orders placed meanwhile keep their units. */
   stock?: number
-  shown: boolean
+  active: boolean
   photo_path: string | null
 }
 
-export async function fetchAllProducts(): Promise<Product[]> {
+export async function fetchAllProducts(): Promise<AdminProduct[]> {
   const { data, error } = await supabase.from('products').select('*').order('name')
   if (error) throw error
-  return (data as Product[] | null) ?? []
+  return (data as AdminProduct[] | null) ?? []
 }
 
-/** Insert when `id` is null, update otherwise. Returns the saved row. */
-export async function saveProduct(id: number | null, input: ProductInput): Promise<Product> {
+export async function saveProduct(id: number | null, input: ProductInput): Promise<AdminProduct> {
   const { data, error } =
     id === null
       ? await supabase.from('products').insert(input).select()
       : await supabase.from('products').update(input).eq('id', id).select()
   if (error) throw error
-  const row = (data as Product[] | null)?.[0]
+  const row = (data as AdminProduct[] | null)?.[0]
   if (!row) throw new Error('Product not saved')
   return row
 }
 
-async function patchProduct(id: number, patch: { stock: number } | { shown: boolean }): Promise<void> {
+async function patchProduct(id: number, patch: { stock: number } | { active: boolean }): Promise<void> {
   const { data, error } = await supabase.from('products').update(patch).eq('id', id).select()
   if (error) throw error
   if (!(data as unknown[] | null)?.length) throw new Error('Product not saved')
 }
 
 export const setStock = (id: number, stock: number) => patchProduct(id, { stock })
-export const setShown = (id: number, shown: boolean) => patchProduct(id, { shown })
+export const setProductActive = (id: number, active: boolean) => patchProduct(id, { active })
 
-/** An error whose message is already fit to show to the admin. */
-export class FriendlyError extends Error {}
-
-/** Message to show for anything the api functions throw. */
-export const shownError = (e: unknown): string => (e instanceof FriendlyError ? e.message : friendlyError(e))
-
-const HAS_ORDERS = 'This product has orders. Hide it instead.'
+const PRODUCT_HAS_ORDERS = 'This product has orders. Archive it instead.'
 
 export async function deleteProduct(id: number): Promise<void> {
+  const { data: ordered, error: checkErr } = await supabase
+    .from('order_items')
+    .select('id')
+    .eq('product_id', id)
+  if (checkErr) throw checkErr
+  if ((ordered as unknown[] | null)?.length) throw new FriendlyError(PRODUCT_HAS_ORDERS)
+
+  const { error: listErr } = await supabase.from('group_products').delete().eq('product_id', id)
+  if (listErr) throw listErr
+
   const { error } = await supabase.from('products').delete().eq('id', id)
   if (!error) return
-  // Postgres foreign key violation (PostgREST answers 409).
-  if (error.code === '23503') throw new FriendlyError(HAS_ORDERS)
+  if (error.code === '23503') throw new FriendlyError(PRODUCT_HAS_ORDERS)
   throw error
 }
 
-/** Shrinks the image to at most 1200 px wide (never enlarges), as JPEG. */
 async function resizeToJpeg(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new FriendlyError('Could not process that image')
@@ -100,7 +140,7 @@ async function resizeToJpeg(file: File): Promise<Blob> {
   canvas.height = Math.round(bitmap.height * scale)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new FriendlyError('This browser cannot resize images')
-  ctx.fillStyle = '#fff' // JPEG has no transparency
+  ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
@@ -109,7 +149,6 @@ async function resizeToJpeg(file: File): Promise<Blob> {
   return blob
 }
 
-/** Resizes, uploads under a unique name, and returns the storage path for photo_path. */
 export async function uploadPhoto(file: File): Promise<string> {
   const blob = await resizeToJpeg(file)
   const path = `${crypto.randomUUID()}.jpg`
@@ -118,25 +157,122 @@ export async function uploadPhoto(file: File): Promise<string> {
   return path
 }
 
-// Residents
+// Groups and listings
 
-export async function fetchResidents(): Promise<Profile[]> {
-  const { data, error } = await supabase.from('profiles').select('*').order('full_name')
+const DUPLICATE_GROUP = 'A group with this name already exists'
+const GROUP_HAS_ORDERS = 'This group has orders. Rename it instead.'
+
+export async function fetchGroups(): Promise<AdminGroup[]> {
+  const { data, error } = await supabase.from('groups').select('*').order('name')
   if (error) throw error
-  return (data as Profile[] | null) ?? []
+  return (data as AdminGroup[] | null) ?? []
 }
 
-export async function fetchResident(id: string): Promise<Profile | null> {
-  const { data, error } = await supabase.from('profiles').select('*').eq('id', id)
+export async function fetchGroupMembers(): Promise<GroupMemberRow[]> {
+  const { data, error } = await supabase.from('group_members').select('*')
   if (error) throw error
-  return (data as Profile[] | null)?.[0] ?? null
+  return (data as GroupMemberRow[] | null) ?? []
 }
 
-export async function updateProfile(userId: string, fullName: string, apartment: string): Promise<void> {
+export async function fetchGroupProducts(): Promise<GroupProductRow[]> {
+  const { data, error } = await supabase.from('group_products').select('*')
+  if (error) throw error
+  return (data as GroupProductRow[] | null) ?? []
+}
+
+export async function createGroup(name: string): Promise<AdminGroup> {
+  const trimmed = name.trim()
+  if (!trimmed) throw new FriendlyError('Enter a group name')
+  const { data, error } = await supabase.from('groups').insert({ name: trimmed }).select()
+  if (error) {
+    if (error.code === '23505') throw new FriendlyError(DUPLICATE_GROUP)
+    throw error
+  }
+  return (data as AdminGroup[])[0]
+}
+
+export async function renameGroup(id: number, name: string): Promise<AdminGroup> {
+  const trimmed = name.trim()
+  if (!trimmed) throw new FriendlyError('Enter a group name')
+  const { data, error } = await supabase.from('groups').update({ name: trimmed }).eq('id', id).select()
+  if (error) {
+    if (error.code === '23505') throw new FriendlyError(DUPLICATE_GROUP)
+    throw error
+  }
+  const row = (data as AdminGroup[] | null)?.[0]
+  if (!row) throw new Error('Group not saved')
+  return row
+}
+
+export async function deleteGroup(id: number): Promise<void> {
+  const { error } = await supabase.from('groups').delete().eq('id', id)
+  if (!error) return
+  if (error.code === '23503') throw new FriendlyError(GROUP_HAS_ORDERS)
+  throw error
+}
+
+export async function addGroupMember(groupId: number, userId: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_add_member', { p_group_id: groupId, p_user_id: userId })
+  if (error) throw error
+}
+
+export async function removeGroupMember(groupId: number, userId: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_remove_member', { p_group_id: groupId, p_user_id: userId })
+  if (error) throw error
+}
+
+export async function addGroupProduct(
+  groupId: number,
+  productId: number,
+  pricePaise: number,
+  available = true,
+): Promise<void> {
+  const { error } = await supabase
+    .from('group_products')
+    .insert({ group_id: groupId, product_id: productId, price_paise: pricePaise, available })
+  if (error) throw error
+}
+
+export async function updateGroupProduct(
+  groupId: number,
+  productId: number,
+  patch: { price_paise?: number; available?: boolean },
+): Promise<void> {
+  const { error } = await supabase
+    .from('group_products')
+    .update(patch)
+    .eq('group_id', groupId)
+    .eq('product_id', productId)
+  if (error) throw error
+}
+
+export async function removeGroupProduct(groupId: number, productId: number): Promise<void> {
+  const { error } = await supabase
+    .from('group_products')
+    .delete()
+    .eq('group_id', groupId)
+    .eq('product_id', productId)
+  if (error) throw error
+}
+
+// Customers
+
+export async function fetchAdminCustomers(): Promise<AdminCustomer[]> {
+  const { data, error } = await supabase.rpc('admin_customers')
+  if (error) throw error
+  return (data as AdminCustomer[] | null) ?? []
+}
+
+export async function dismissSignup(userId: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_dismiss_signup', { p_user_id: userId })
+  if (error) throw error
+}
+
+export async function updateProfile(userId: string, fullName: string, address: string): Promise<void> {
   const { error } = await supabase.rpc('admin_update_profile', {
     p_user_id: userId,
     p_full_name: fullName,
-    p_apartment: apartment,
+    p_address: address,
   })
   if (error) throw error
 }
@@ -146,14 +282,13 @@ export async function setRole(userId: string, role: Role): Promise<void> {
   if (error) throw error
 }
 
-/** Throws a FriendlyError; the Edge Function's error body is read with friendlyErrorAsync. */
 async function adminUsers(body: Record<string, unknown>): Promise<void> {
   const { error } = await supabase.functions.invoke('admin-users', { body })
   if (error) throw new FriendlyError(await friendlyErrorAsync(error))
 }
 
-export const setUsername = (userId: string, username: string) =>
-  adminUsers({ action: 'set_username', user_id: userId, username })
+export const setPhone = (userId: string, phone: string) =>
+  adminUsers({ action: 'set_phone', user_id: userId, phone })
 export const setPassword = (userId: string, password: string) =>
   adminUsers({ action: 'set_password', user_id: userId, password })
 export const setActive = (userId: string, active: boolean) =>
