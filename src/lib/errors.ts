@@ -1,0 +1,77 @@
+const GENERIC = 'Something went wrong. Please try again.'
+const SWITCHED_OFF = 'Your account has been switched off. Please contact us.'
+
+const MESSAGES: Record<string, string> = {
+  not_cancellable: 'This order can no longer be cancelled. Contact us to cancel this order.',
+  invalid_quantity: 'Quantity must be at least 1',
+  empty_order: 'Your order has no items',
+  order_too_large: 'This order is too large. Please place it in smaller parts.',
+  account_inactive: SWITCHED_OFF,
+  user_banned: SWITCHED_OFF,
+  not_admin: 'Only admins can do that',
+  refund_not_applicable: 'A refund does not apply to this order',
+  last_admin: 'There must be at least one active admin',
+  cannot_deactivate_self: 'You cannot switch off your own account',
+  username_taken: 'That username is taken',
+  user_already_exists: 'That username is taken',
+  invalid_username: 'Username must be 3 to 20 letters, numbers or underscores',
+  password_too_short: 'Password must be at least 6 characters',
+  weak_password: 'Password must be at least 6 characters',
+  invalid_full_name: 'Please enter your name',
+  invalid_apartment: 'Please enter your apartment',
+  invalid_credentials: 'Wrong username or password',
+  order_not_found: 'We could not find that order',
+}
+
+function fromToken(token: string): string | null {
+  const stock = /^insufficient_stock:[^:]*:(\d+)$/.exec(token)
+  if (stock) return `Only ${stock[1]} left of this item`
+  if (token === 'product_unavailable' || token.startsWith('product_unavailable:')) {
+    return 'This item is no longer available'
+  }
+  if (token === 'Invalid login credentials') return MESSAGES.invalid_credentials
+  if (token === 'User already registered') return MESSAGES.user_already_exists
+  return MESSAGES[token] ?? null
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null
+}
+
+/** Candidate strings in an error, most specific first. */
+function candidates(e: unknown, depth = 0): string[] {
+  if (typeof e === 'string') return [e]
+  if (!isRecord(e) || depth > 3) return []
+  const out: string[] = []
+  // AuthError exposes a stable `code`; PostgrestError's code is a SQLSTATE, which never matches.
+  if (typeof e.code === 'string') out.push(e.code)
+  if (typeof e.message === 'string') out.push(e.message)
+  // FunctionsHttpError: the parsed JSON body `{ error }` (or `{ body: ... }`) lives in `context`.
+  if (isRecord(e.context)) out.push(...candidates(e.context, depth + 1))
+  if ('error' in e) out.push(...candidates(e.error, depth + 1))
+  if ('body' in e) out.push(...candidates(e.body, depth + 1))
+  return out
+}
+
+export function friendlyError(e: unknown): string {
+  for (const c of candidates(e)) {
+    const hit = fromToken(c.trim())
+    if (hit) return hit
+  }
+  return GENERIC
+}
+
+/**
+ * Edge Function failures carry the response body as an unread `Response` in `context`.
+ * Read it first, then map: `friendlyError(await readFunctionError(error))`.
+ */
+export async function readFunctionError(e: unknown): Promise<unknown> {
+  if (isRecord(e) && typeof Response !== 'undefined' && e.context instanceof Response) {
+    try {
+      return { message: e.message, context: await e.context.clone().json() }
+    } catch {
+      return e
+    }
+  }
+  return e
+}
