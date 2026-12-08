@@ -1,0 +1,262 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { asAdminDb, asAnon, asUser, resetDb, SEED, SEED_PRODUCTS } from './helpers'
+import { closeSessions, race, session, waitUntilBlocked } from './race'
+
+const p0001 = (message: string) => ({ code: 'P0001', message })
+
+/** Calls public.<fn>(...args) as userId (the admin unless given) and returns the single value. */
+async function call(fn: string, args: unknown[], userId: string = SEED.admin): Promise<unknown> {
+  return asUser(userId, async (db) => {
+    const { rows } = await db.query(
+      `select public.${fn}(${args.map((_, i) => `$${i + 1}`).join(', ')}) as result`,
+      args,
+    )
+    return rows[0].result
+  })
+}
+
+const setUsername = (id: string, username: string | null, by?: string) =>
+  call('admin_set_username', [id, username], by)
+const setActive = (id: string, active: boolean | null, by?: string) =>
+  call('admin_set_active', [id, active], by)
+const setRole = (id: string, role: string, by?: string) => call('admin_set_role', [id, role], by)
+
+async function profile(id: string) {
+  const { rows } = await asAdminDb((db) =>
+    db.query('select username, role, active from public.profiles where id = $1', [id]),
+  )
+  return rows[0]
+}
+
+async function authEmail(id: string): Promise<string> {
+  const { rows } = await asAdminDb((db) =>
+    db.query<{ email: string }>('select email from auth.users where id = $1', [id]),
+  )
+  return rows[0].email
+}
+
+const activeAdmins = async () => {
+  const { rows } = await asAdminDb((db) =>
+    db.query(`select id from public.profiles where role = 'admin' and active order by id`),
+  )
+  return rows.map((r) => r.id)
+}
+
+beforeEach(async () => {
+  await resetDb()
+})
+
+afterEach(async () => {
+  await closeSessions()
+})
+
+describe('not_admin', () => {
+  it('residents cannot call either function', async () => {
+    await expect(setUsername(SEED.arjun, 'hacked', SEED.meera)).rejects.toMatchObject(
+      p0001('not_admin'),
+    )
+    await expect(setUsername(SEED.meera, 'meera2', SEED.meera)).rejects.toMatchObject(
+      p0001('not_admin'),
+    )
+    await expect(setActive(SEED.arjun, false, SEED.meera)).rejects.toMatchObject(p0001('not_admin'))
+    await expect(setActive(SEED.meera, true, SEED.meera)).rejects.toMatchObject(p0001('not_admin'))
+    expect(await profile(SEED.arjun)).toMatchObject({ username: 'arjun', active: true })
+  })
+
+  it('an inactive admin cannot call them', async () => {
+    await setRole(SEED.arjun, 'admin')
+    await setActive(SEED.arjun, false)
+    await expect(setUsername(SEED.meera, 'meera2', SEED.arjun)).rejects.toMatchObject(
+      p0001('not_admin'),
+    )
+    await expect(setActive(SEED.arjun, true, SEED.arjun)).rejects.toMatchObject(p0001('not_admin'))
+  })
+
+  it('anon has no execute grant', async () => {
+    await expect(
+      asAnon((db) => db.query('select public.admin_set_username($1, $2)', [SEED.meera, 'x_y_z'])),
+    ).rejects.toMatchObject({ code: '42501' })
+    await expect(
+      asAnon((db) => db.query('select public.admin_set_active($1, false)', [SEED.meera])),
+    ).rejects.toMatchObject({ code: '42501' })
+  })
+})
+
+describe('admin_set_username', () => {
+  it('normalises, stores and returns the new username', async () => {
+    expect(await setUsername(SEED.meera, '  Meera_S ')).toBe('meera_s')
+    expect(await profile(SEED.meera)).toMatchObject({ username: 'meera_s' })
+  })
+
+  it('does not touch the auth email (the Edge Function does that next)', async () => {
+    await setUsername(SEED.meera, 'meera_s')
+    expect(await authEmail(SEED.meera)).toBe('meera@residents.invalid')
+  })
+
+  it.each([['ab'], ['a'.repeat(21)], ['meera s'], ['meera-s'], ['mééra'], [''], [null]])(
+    'refuses %j with invalid_username',
+    async (name) => {
+      await expect(setUsername(SEED.meera, name)).rejects.toMatchObject(p0001('invalid_username'))
+      expect(await profile(SEED.meera)).toMatchObject({ username: 'meera' })
+    },
+  )
+
+  it('refuses a taken username in any case or spacing', async () => {
+    await expect(setUsername(SEED.meera, 'arjun')).rejects.toMatchObject(p0001('username_taken'))
+    await expect(setUsername(SEED.meera, ' ARJUN ')).rejects.toMatchObject(p0001('username_taken'))
+    expect(await profile(SEED.meera)).toMatchObject({ username: 'meera' })
+  })
+
+  it('setting the current username again is allowed', async () => {
+    expect(await setUsername(SEED.meera, 'MEERA')).toBe('meera')
+  })
+
+  it('refuses a missing profile', async () => {
+    await expect(
+      setUsername('b0000000-0000-4000-8000-000000000009', 'nobody'),
+    ).rejects.toMatchObject(p0001('profile_not_found'))
+  })
+})
+
+describe('admin_set_active', () => {
+  it('deactivates and reactivates a resident', async () => {
+    await setActive(SEED.arjun, false)
+    expect(await profile(SEED.arjun)).toMatchObject({ active: false })
+    await setActive(SEED.arjun, true)
+    expect(await profile(SEED.arjun)).toMatchObject({ active: true })
+  })
+
+  it('a deactivated resident with a live session cannot place an order', async () => {
+    await setActive(SEED.arjun, false)
+    await expect(
+      asUser(SEED.arjun, (db) =>
+        db.query('select public.place_order($1::jsonb)', [
+          JSON.stringify([{ product_id: SEED_PRODUCTS.pickle, quantity: 1 }]),
+        ]),
+      ),
+    ).rejects.toMatchObject(p0001('account_inactive'))
+  })
+
+  it('refuses to deactivate the only active admin', async () => {
+    await expect(setActive(SEED.admin, false)).rejects.toMatchObject(p0001('last_admin'))
+    expect(await profile(SEED.admin)).toMatchObject({ active: true })
+  })
+
+  it('allows deactivating an admin while another active admin remains', async () => {
+    await setRole(SEED.arjun, 'admin')
+    await setActive(SEED.admin, false, SEED.admin)
+    expect(await activeAdmins()).toEqual([SEED.arjun])
+    // Now arjun is the only active admin.
+    await expect(setActive(SEED.arjun, false, SEED.arjun)).rejects.toMatchObject(
+      p0001('last_admin'),
+    )
+  })
+
+  it('setting the current state again is a no-op, even for the last admin', async () => {
+    await setActive(SEED.admin, true)
+    await setActive(SEED.meera, true)
+    expect(await profile(SEED.meera)).toMatchObject({ active: true })
+  })
+
+  it('refuses a null flag and a missing profile', async () => {
+    await expect(setActive(SEED.meera, null)).rejects.toMatchObject(p0001('invalid_flag'))
+    await expect(
+      setActive('b0000000-0000-4000-8000-000000000009', false),
+    ).rejects.toMatchObject(p0001('profile_not_found'))
+  })
+
+  it('a deactivated admin can be reactivated by another admin and is an admin again', async () => {
+    await setRole(SEED.arjun, 'admin')
+    await setActive(SEED.arjun, false)
+    await setActive(SEED.arjun, true)
+    expect(await activeAdmins()).toEqual([SEED.admin, SEED.arjun].sort())
+  })
+})
+
+describe('admin_set_active under concurrency', () => {
+  it('a deactivation waits for a demotion in flight, then refuses: one admin remains', async () => {
+    await setRole(SEED.arjun, 'admin')
+
+    // Arjun demotes the admin and has not committed yet.
+    const arjun = await session(SEED.arjun)
+    await arjun.client.query(`select public.admin_set_role($1, 'resident')`, [SEED.admin])
+
+    // Meanwhile the admin deactivates Arjun. It must wait for Arjun's locks.
+    const admin = await session(SEED.admin)
+    const call = admin.client.query('select public.admin_set_active($1, false)', [SEED.arjun])
+    call.catch(() => {})
+    await waitUntilBlocked([admin.pid])
+
+    await arjun.client.query('commit')
+    const [result] = await Promise.allSettled([call])
+    // The admin lost admin rights while it waited.
+    expect(result).toMatchObject({ status: 'rejected', reason: p0001('not_admin') })
+    await admin.client.query('rollback')
+
+    expect(await activeAdmins()).toEqual([SEED.arjun])
+  })
+
+  it('deactivate vs demote raced from both sides: one wins and one admin remains', async () => {
+    await setRole(SEED.arjun, 'admin')
+
+    const sessions = [await session(SEED.admin), await session(SEED.arjun)]
+    const { first, second, secondBlocked, results } = await race(sessions, [
+      ['select public.admin_set_active($1, false)', [SEED.arjun]],
+      [`select public.admin_set_role($1, 'resident')`, [SEED.admin]],
+    ])
+    expect(secondBlocked).toBe(true)
+    expect(results[first].status).toBe('fulfilled')
+    expect(results[second]).toMatchObject({ status: 'rejected', reason: p0001('not_admin') })
+    await sessions[second].client.query('rollback')
+
+    expect(await activeAdmins()).toEqual([[SEED.admin, SEED.arjun][first]])
+  })
+
+  it('two admins deactivating each other at once: one wins and one admin remains', async () => {
+    await setRole(SEED.arjun, 'admin')
+
+    const sessions = [await session(SEED.admin), await session(SEED.arjun)]
+    const { first, second, secondBlocked, results } = await race(sessions, [
+      ['select public.admin_set_active($1, false)', [SEED.arjun]],
+      ['select public.admin_set_active($1, false)', [SEED.admin]],
+    ])
+    expect(secondBlocked).toBe(true)
+    expect(results[first].status).toBe('fulfilled')
+    expect(results[second]).toMatchObject({ status: 'rejected', reason: p0001('not_admin') })
+    await sessions[second].client.query('rollback')
+
+    expect(await activeAdmins()).toEqual([[SEED.admin, SEED.arjun][first]])
+  })
+})
+
+describe('auth email must match the username', () => {
+  const changeOwnEmail = (userId: string, email: string) =>
+    // What GoTrue does for auth.updateUser({ email }) with confirmation off.
+    asAdminDb((db) => db.query('update auth.users set email = $2 where id = $1', [userId, email]))
+
+  it('refuses a resident moving their email away from their username', async () => {
+    await expect(changeOwnEmail(SEED.meera, 'arjun2@residents.invalid')).rejects.toMatchObject({
+      code: 'P0001',
+      message: 'email_must_match_username',
+    })
+    await expect(changeOwnEmail(SEED.meera, 'meera@example.com')).rejects.toMatchObject({
+      message: 'email_must_match_username',
+    })
+    expect(await authEmail(SEED.meera)).toBe('meera@residents.invalid')
+  })
+
+  it('allows the email that matches the (new) username', async () => {
+    await setUsername(SEED.meera, 'meera_s')
+    await changeOwnEmail(SEED.meera, 'meera_s@residents.invalid')
+    expect(await authEmail(SEED.meera)).toBe('meera_s@residents.invalid')
+  })
+
+  it('does not block updates that leave the email unchanged', async () => {
+    await asAdminDb((db) =>
+      db.query('update auth.users set email = email, banned_until = now() where id = $1', [
+        SEED.meera,
+      ]),
+    )
+    expect(await authEmail(SEED.meera)).toBe('meera@residents.invalid')
+  })
+})

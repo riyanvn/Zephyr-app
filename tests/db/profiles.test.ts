@@ -80,15 +80,16 @@ describe('sign-up trigger', () => {
     // auth.users' unique email refuses it first.
     await expect(signUp(' Meera ', 'Other Meera', '9A')).rejects.toThrow(/users_email_key/)
 
-    // If the auth email has drifted (e.g. mid username change), the profile
+    // Mid username change the profile moves first and the auth email follows
+    // (0005_accounts.sql). In that gap the email is free but the profile
     // check still refuses the username.
-    await asAdminDb((db) =>
-      db.query(`update auth.users set email = 'moved@residents.invalid' where id = $1`, [SEED.meera]),
+    await asUser(SEED.admin, (db) =>
+      db.query(`select public.admin_set_username($1, 'meera_s')`, [SEED.meera]),
     )
-    await expect(signUp(' Meera ', 'Other Meera', '9A')).rejects.toThrow(/username_taken/)
+    await expect(signUp(' Meera_S ', 'Other Meera', '9A')).rejects.toThrow(/username_taken/)
 
     const { rows } = await asAdminDb((db) =>
-      db.query(`select count(*)::int as n from public.profiles where username = 'meera'`),
+      db.query(`select count(*)::int as n from public.profiles where username = 'meera_s'`),
     )
     expect(rows[0].n).toBe(1)
   })
