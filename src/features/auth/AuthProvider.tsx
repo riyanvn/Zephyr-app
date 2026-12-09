@@ -4,7 +4,7 @@ import type { Profile } from '../../lib/auth'
 import { supabase } from '../../lib/supabase'
 import { AuthContext, type AuthState } from './useAuth'
 
-const PROFILE_COLUMNS = 'id, full_name, phone, address, role, active'
+const PROFILE_COLUMNS = 'id, username, full_name, phone, address, role, active'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)

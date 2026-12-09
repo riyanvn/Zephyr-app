@@ -37,6 +37,7 @@ export type GroupProductRow = {
 
 export type AdminCustomer = {
   id: string
+  username: string
   full_name: string
   phone: string
   address: string | null
@@ -283,6 +284,11 @@ export async function fetchAdminCustomers(): Promise<AdminCustomer[]> {
 
 export async function dismissSignup(userId: string): Promise<void> {
   const { error } = await supabase.rpc('admin_dismiss_signup', { p_user_id: userId })
+  if (error) throw error
+}
+
+export async function setUsername(userId: string, username: string): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_username', { p_user_id: userId, p_username: username })
   if (error) throw error
 }
 

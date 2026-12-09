@@ -7,6 +7,7 @@ import { useAuth } from './useAuth'
 
 export default function SignUpPage() {
   const { session, profile, loading } = useAuth()
+  const [username, setUsername] = useState('')
   const [fullName, setFullName] = useState('')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
@@ -22,7 +23,7 @@ export default function SignUpPage() {
     setError(null)
     setBusy(true)
     try {
-      await signUp({ fullName, phone, password, address })
+      await signUp({ username, fullName, phone, password, address })
     } catch (err) {
       setError(friendlyError(err))
       setBusy(false)
@@ -30,8 +31,18 @@ export default function SignUpPage() {
   }
 
   return (
-    <AuthShell title="Create your account" subtitle="Sign up with your mobile number to join a Zypher delivery group.">
+    <AuthShell title="Create your account" subtitle="Sign up to join a Zypher delivery group.">
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        <Field
+          label="Username"
+          name="username"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          hint="For logging in. Letters, numbers, dots, dashes or underscores"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
         <Field
           label="Name"
           name="fullName"

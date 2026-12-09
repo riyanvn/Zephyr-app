@@ -20,7 +20,11 @@ const MESSAGES: Record<string, string> = {
   password_too_long: 'Password is too long. Use at most 72 characters.',
   weak_password: 'Password must be at least 6 characters',
   invalid_full_name: 'Please enter your name',
-  invalid_credentials: 'Wrong phone number or password',
+  invalid_credentials: 'Wrong username, mobile number or password',
+  invalid_login: 'Enter your username or 10-digit mobile number',
+  username_taken: 'That username is already taken',
+  invalid_username: 'Username: 2 to 30 letters, numbers, dots, dashes or underscores, with at least one letter',
+  over_request_rate_limit: 'Too many attempts. Please wait a few minutes and try again.',
   order_not_found: 'We could not find that order',
 }
 

@@ -32,7 +32,7 @@ async function newCustomerInGroup(admin: SupabaseClient, groupId: number): Promi
   const { data, error } = await client.auth.signUp({
     email: `${phone}@residents.invalid`,
     password: PASSWORD,
-    options: { data: { phone, full_name: `Shopper ${phone.slice(-4)}` } },
+    options: { data: { username: `u${phone}`, phone, full_name: `Shopper ${phone.slice(-4)}` } },
   })
   if (error) throw error
   const add = await admin.rpc('admin_add_member', { p_group_id: groupId, p_user_id: data.user!.id })
@@ -42,7 +42,7 @@ async function newCustomerInGroup(admin: SupabaseClient, groupId: number): Promi
 
 async function logIn(page: Page, phone: string) {
   await page.goto('/login')
-  await page.getByLabel('Mobile number').fill(phone)
+  await page.getByLabel('Username or mobile number').fill(phone)
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Log in' }).click()
   await expect(page).toHaveURL('/')

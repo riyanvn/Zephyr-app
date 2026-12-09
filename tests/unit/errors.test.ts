@@ -27,7 +27,11 @@ describe('friendlyError', () => {
     ['password_too_short', 'Password must be at least 6 characters'],
     ['password_too_long', 'Password is too long. Use at most 72 characters.'],
     ['invalid_full_name', 'Please enter your name'],
-    ['invalid_credentials', 'Wrong phone number or password'],
+    ['invalid_credentials', 'Wrong username, mobile number or password'],
+    ['username_taken', 'That username is already taken'],
+    ['invalid_username', 'Username: 2 to 30 letters, numbers, dots, dashes or underscores, with at least one letter'],
+    ['invalid_login', 'Enter your username or 10-digit mobile number'],
+    ['over_request_rate_limit', 'Too many attempts. Please wait a few minutes and try again.'],
     ['user_banned', SWITCHED_OFF],
   ])('maps %s', (code, text) => {
     expect(friendlyError(code)).toBe(text)
@@ -43,10 +47,10 @@ describe('friendlyError', () => {
 
   it('reads AuthError code before message', () => {
     expect(friendlyError({ code: 'invalid_credentials', message: 'Invalid login credentials' })).toBe(
-      'Wrong phone number or password',
+      'Wrong username, mobile number or password',
     )
     expect(friendlyError({ code: 'user_banned', message: 'User is banned' })).toBe(SWITCHED_OFF)
-    expect(friendlyError({ message: 'Invalid login credentials' })).toBe('Wrong phone number or password')
+    expect(friendlyError({ message: 'Invalid login credentials' })).toBe('Wrong username, mobile number or password')
   })
 
   it('maps sign-up failures', () => {
@@ -70,8 +74,8 @@ describe('friendlyError', () => {
     expect(friendlyError(e)).toBe('Only admins can do that')
   })
 
-  it('no longer knows the v1 username and apartment codes', () => {
-    for (const code of ['username_taken', 'invalid_username', 'invalid_apartment']) {
+  it('no longer knows the v1 apartment codes', () => {
+    for (const code of ['invalid_apartment']) {
       expect(friendlyError(code)).toBe(GENERIC)
     }
   })
@@ -99,7 +103,7 @@ describe('friendlyError', () => {
   })
 
   it('friendlyErrorAsync passes other errors through', async () => {
-    expect(await friendlyErrorAsync({ code: 'invalid_credentials', message: 'x' })).toBe('Wrong phone number or password')
+    expect(await friendlyErrorAsync({ code: 'invalid_credentials', message: 'x' })).toBe('Wrong username, mobile number or password')
     expect(await friendlyErrorAsync(null)).toBe(GENERIC)
   })
 })

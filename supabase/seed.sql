@@ -1,5 +1,5 @@
 -- Local development and test data. Never run against production.
--- Users (log in by phone, password test-pass-1):
+-- Users (log in by username or phone, password test-pass-1):
 --   admin 9000000001 (role admin), meera 9000000002, arjun 9000000003.
 -- The ids, phones, groups and products are fixed: tests/db/helpers.ts exports
 -- them as SEED, SEED_PHONES, SEED_GROUPS and SEED_PRODUCTS.
@@ -15,12 +15,12 @@ select
   extensions.crypt('test-pass-1', extensions.gen_salt('bf')), now(),
   '', '', '', '',
   '{"provider":"email","providers":["email"]}'::jsonb,
-  jsonb_build_object('full_name', u.full_name, 'phone', u.phone)
+  jsonb_build_object('full_name', u.full_name, 'phone', u.phone, 'username', u.username)
 from (values
-  ('a0000000-0000-4000-8000-000000000001'::uuid, '9000000001', 'Admin'),
-  ('a0000000-0000-4000-8000-000000000002'::uuid, '9000000002', 'Meera Nair'),
-  ('a0000000-0000-4000-8000-000000000003'::uuid, '9000000003', 'Arjun Rao')
-) as u (id, phone, full_name);
+  ('a0000000-0000-4000-8000-000000000001'::uuid, '9000000001', 'Admin', 'admin'),
+  ('a0000000-0000-4000-8000-000000000002'::uuid, '9000000002', 'Meera Nair', 'meera'),
+  ('a0000000-0000-4000-8000-000000000003'::uuid, '9000000003', 'Arjun Rao', 'arjun')
+) as u (id, phone, full_name, username);
 
 -- GoTrue signs email users in through their identity row.
 insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at)

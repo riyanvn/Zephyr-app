@@ -1,11 +1,13 @@
-// Edge Functions (/functions/v1/<name>). Only admin-users exists. The deps are
-// built exactly as supabase/functions/admin-users/index.ts builds them on
+// Edge Functions (/functions/v1/<name>): admin-users and login. The deps are
+// built exactly as each function's index.ts builds them on
 // Supabase: supabase-js clients pointed back at this emulator, one with the
 // caller's JWT for RPC and profile reads, one with the service key for
 // auth.admin.updateUserById. So the function exercises the same REST and Auth
 // paths here as in production.
 import { createClient } from '@supabase/supabase-js'
 import { type AdminUsersDeps, handleAdminUsers } from '../../supabase/functions/admin-users/handler'
+import { type LoginClient, loginDeps } from '../../supabase/functions/login/deps'
+import { handleLogin } from '../../supabase/functions/login/handler'
 import { bearerToken, type Ctx, json, withCors } from './common'
 import { verifyJwt } from './jwt'
 
@@ -40,6 +42,11 @@ function adminUsersDeps(ctx: Ctx): AdminUsersDeps {
 }
 
 export async function handleFunctions(ctx: Ctx, req: Request, name: string): Promise<Response> {
+  // login runs without verify_jwt: the caller is not signed in yet.
+  if (name === 'login') {
+    const make = (key: string) => createClient(ctx.url, key, { auth: noSession }) as unknown as LoginClient
+    return handleLogin(req, loginDeps(make(ctx.serviceKey), () => make(ctx.anonKey)))
+  }
   if (name !== 'admin-users') {
     return withCors(json(404, { code: 'NOT_FOUND', message: 'Requested function was not found' }))
   }

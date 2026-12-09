@@ -9,10 +9,11 @@ function randomMobile(): string {
 
 async function signUp(
   page: Page,
-  o: { name: string; phone: string; password: string; address?: string },
+  o: { name: string; phone: string; password: string; username?: string; address?: string },
 ) {
   await page.goto('/signup')
-  await page.getByLabel('Name').fill(o.name)
+  await page.getByLabel(/^Username/).fill(o.username ?? `p${randomMobile()}`)
+  await page.getByLabel('Name', { exact: true }).fill(o.name)
   await page.getByLabel('Mobile number').fill(o.phone)
   await page.getByLabel('Password').fill(o.password)
   if (o.address !== undefined) {
@@ -21,9 +22,9 @@ async function signUp(
   await page.getByRole('button', { name: 'Sign up' }).click()
 }
 
-async function logIn(page: Page, phone: string, password: string) {
+async function logIn(page: Page, identifier: string, password: string) {
   await page.goto('/login')
-  await page.getByLabel('Mobile number').fill(phone)
+  await page.getByLabel('Username or mobile number').fill(identifier)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Log in' }).click()
 }
@@ -44,6 +45,27 @@ test('sign up with loose phone, see no-group message, log out, log in with anoth
   await expect(page.getByText("You'll be able to order once we've added you to a group.")).toBeVisible()
 })
 
+test('sign up with a username, then log in with it in any case', async ({ page }) => {
+  const digits = randomMobile()
+  const username = `asha.${digits}`
+  await signUp(page, { name: 'Asha Menon', username: `  Asha.${digits} `, phone: digits, password: 'secret-123' })
+  await expect(page).toHaveURL('/')
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+
+  await logIn(page, username.toUpperCase(), 'secret-123')
+  await expect(page).toHaveURL('/')
+  await expect(page.getByText('Asha Menon').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+
+  await logIn(page, username, 'not-the-password')
+  await expect(page.getByRole('alert')).toHaveText('Wrong username, mobile number or password')
+
+  await signUp(page, { name: 'Second Asha', username, phone: randomMobile(), password: 'secret-123' })
+  await expect(page.getByRole('alert')).toHaveText('That username is already taken')
+})
+
 test('sign up works without an address', async ({ page }) => {
   const digits = randomMobile()
   await signUp(page, { name: 'Kiran Das', phone: `0${digits}`, password: 'secret-123' })
@@ -53,7 +75,7 @@ test('sign up works without an address', async ({ page }) => {
 
 test('wrong password shows an error', async ({ page }) => {
   await logIn(page, '9000000002', 'not-the-password')
-  await expect(page.getByRole('alert')).toHaveText('Wrong phone number or password')
+  await expect(page.getByRole('alert')).toHaveText('Wrong username, mobile number or password')
   await expect(page).toHaveURL(/\/login$/)
 })
 
@@ -73,14 +95,16 @@ test('sign up and login validate before calling the server', async ({ page }) =>
   await signUp(page, { name: '   ', phone: '9876543210', password: 'secret-123' })
   await expect(page.getByRole('alert')).toHaveText('Please enter your name')
 
+  await signUp(page, { name: 'X', username: '9876543210', phone: '9876543210', password: 'secret-123' })
+  await expect(page.getByRole('alert')).toContainText('at least one letter')
+
   await logIn(page, '5876543210', 'secret-123')
-  await expect(page.getByRole('alert')).toHaveText('Enter a 10-digit mobile number')
+  await expect(page.getByRole('alert')).toHaveText('Enter your username or 10-digit mobile number')
 })
 
-test('login and sign-up screens have tel attributes, no overflow and pass axe at 390x844', async ({ page }) => {
+test('login and sign-up screens have input attributes, no overflow and pass axe at 390x844', async ({ page }) => {
   await page.goto('/login')
-  await expect(page.getByLabel('Mobile number')).toHaveAttribute('inputmode', 'tel')
-  await expect(page.getByLabel('Mobile number')).toHaveAttribute('autocomplete', 'tel')
+  await expect(page.getByLabel('Username or mobile number')).toHaveAttribute('autocomplete', 'username')
   await expectNoOverflow(page)
   await expectAccessible(page)
 

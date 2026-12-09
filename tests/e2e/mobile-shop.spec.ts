@@ -21,7 +21,7 @@ async function createResidentInNorth() {
   const { data, error } = await client.auth.signUp({
     email: `${phone}@residents.invalid`,
     password: PASSWORD,
-    options: { data: { phone, full_name: 'Mobile Tester With A Long Name', address: '12-C Lake View' } },
+    options: { data: { username: `u${phone}`, phone, full_name: 'Mobile Tester With A Long Name', address: '12-C Lake View' } },
   })
   if (error) throw error
   const add = await admin.rpc('admin_add_member', { p_group_id: 1, p_user_id: data.user!.id })
@@ -38,7 +38,7 @@ test('products, cart and orders fit a 390px phone, pass axe, and show a keyboard
   expect(placed.error).toBeNull()
 
   await page.goto('/login')
-  await page.getByLabel('Mobile number').fill(phone)
+  await page.getByLabel('Username or mobile number').fill(phone)
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Log in' }).click()
   await expect(page).toHaveURL('/')
@@ -80,7 +80,7 @@ test('products, cart and orders fit a 390px phone, pass axe, and show a keyboard
 test('quantity field can be cleared while typing; empty or 0 changes nothing', async ({ page }) => {
   const { phone } = await createResidentInNorth()
   await page.goto('/login')
-  await page.getByLabel('Mobile number').fill(phone)
+  await page.getByLabel('Username or mobile number').fill(phone)
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Log in' }).click()
   await page

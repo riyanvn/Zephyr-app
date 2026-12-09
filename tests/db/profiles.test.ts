@@ -54,9 +54,8 @@ describe('sign-up trigger', () => {
     expect(await profile(b)).toMatchObject({ address: null })
   })
 
-  it('has no username or apartment column', async () => {
+  it('has no apartment column', async () => {
     const row = await profile(SEED.meera)
-    expect(row).not.toHaveProperty('username')
     expect(row).not.toHaveProperty('apartment')
   })
 

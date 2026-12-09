@@ -49,7 +49,7 @@ describe('auth', () => {
     const { data, error } = await zara.auth.signUp({
       email: phoneToEmail('98765 43210'),
       password: 'pass-123',
-      options: { data: { phone: '98765 43210', full_name: 'Zara K', address: ' 7C, Lake View ' } },
+      options: { data: { username: 'zara', phone: '98765 43210', full_name: 'Zara K', address: ' 7C, Lake View ' } },
     })
     expect(error).toBeNull()
     expect(data.session).not.toBeNull()
@@ -80,12 +80,12 @@ describe('auth', () => {
     await client().auth.signUp({
       email: phoneToEmail('9876543210'),
       password: 'pass-123',
-      options: { data: { phone: '9876543210', full_name: 'Zara K' } },
+      options: { data: { username: 'zara', phone: '9876543210', full_name: 'Zara K' } },
     })
     const { data, error } = await client().auth.signUp({
       email: phoneToEmail('09876543210'),
       password: 'pass-456',
-      options: { data: { phone: '09876543210', full_name: 'Zara Two' } },
+      options: { data: { username: 'zara.two', phone: '09876543210', full_name: 'Zara Two' } },
     })
     expect(data.session).toBeNull()
     expect(error).toMatchObject({ status: 422, code: 'user_already_exists' })
@@ -96,7 +96,7 @@ describe('auth', () => {
     const { data, error } = await client().auth.signUp({
       email: phoneToEmail('9123456789'),
       password: 'pass-123',
-      options: { data: { phone: SEED_PHONES.meera, full_name: 'Not Meera' } },
+      options: { data: { username: 'not.meera', phone: SEED_PHONES.meera, full_name: 'Not Meera' } },
     })
     expect(data.session).toBeNull()
     expect(error).toMatchObject({ status: 500, message: 'Database error saving new user' })
@@ -107,7 +107,7 @@ describe('auth', () => {
     const { error } = await client().auth.signUp({
       email: phoneToEmail('9876543210'),
       password: 'abc',
-      options: { data: { phone: '9876543210', full_name: 'Zara K' } },
+      options: { data: { username: 'zara', phone: '9876543210', full_name: 'Zara K' } },
     })
     expect(error).toMatchObject({ status: 422, code: 'weak_password' })
   })
@@ -545,6 +545,32 @@ describe('gateway and unsupported syntax', () => {
     expect(t).toMatchObject({ status: 404, error: { code: 'PGRST205' } })
     const f = await anon.rpc('nope', { a: 1 })
     expect(f).toMatchObject({ status: 404, error: { code: 'PGRST202' } })
+  })
+})
+
+describe('login by username', () => {
+  it('answers a session that setSession accepts, without a JWT from the caller', async () => {
+    const visitor = client()
+    const { data, error } = await visitor.functions.invoke('login', {
+      body: { username: ' Meera ', password: SEED_PASSWORD },
+    })
+    expect(error).toBeNull()
+    const set = await visitor.auth.setSession(data)
+    expect(set.error).toBeNull()
+    expect(set.data.user!.id).toBe(SEED.meera)
+  })
+
+  it('answers 401 invalid_credentials for a wrong password and for an unknown username', async () => {
+    for (const body of [
+      { username: 'meera', password: 'nope-123' },
+      { username: 'nobody', password: SEED_PASSWORD },
+    ]) {
+      const { data, error } = await client().functions.invoke('login', { body })
+      expect(data).toBeNull()
+      const res = (error as { context: Response }).context
+      expect(res.status).toBe(401)
+      expect(await res.json()).toEqual({ error: 'invalid_credentials' })
+    }
   })
 })
 

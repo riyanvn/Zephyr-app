@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ErrorNote } from '../../components/Layout'
 import { isPasswordTooLong } from '../../lib/auth'
 import { friendlyError } from '../../lib/errors'
-import { formatIST, formatRupees } from '../../lib/format'
+import { formatIST, formatQuantity, formatRupees } from '../../lib/format'
 import type { AdminOrder } from '../../lib/grouping'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 import { useAuth } from '../auth/useAuth'
@@ -17,6 +17,7 @@ import {
   setPassword,
   setPhone,
   setRole,
+  setUsername,
   shownError,
   updateProfile,
   type AdminCustomer,
@@ -64,6 +65,7 @@ export default function CustomerDetailPage() {
   const [msg, setMsg] = useState<Msg | null>(null)
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState('')
+  const [usernameDraft, setUsernameDraft] = useState('')
   const [address, setAddress] = useState('')
   const [phoneDraft, setPhoneDraft] = useState('')
   const [password, setPasswordDraft] = useState('')
@@ -75,6 +77,7 @@ export default function CustomerDetailPage() {
     setAllGroups(groupsList)
     if (c) {
       setName(c.full_name)
+      setUsernameDraft(c.username)
       setAddress(c.address ?? '')
       setPhoneDraft(c.phone)
       const memberIds = new Set(c.groups.map((g) => g.id))
@@ -139,7 +142,7 @@ export default function CustomerDetailPage() {
           <StatusBadges p={customer} />
         </div>
         <p className="break-all text-sm text-stone-600">
-          {customer.phone}
+          @{customer.username} · {customer.phone}
           {customer.address ? ` · ${customer.address}` : ''}
         </p>
         <p className="mt-1 text-xs text-stone-600">
@@ -160,6 +163,26 @@ export default function CustomerDetailPage() {
           </FieldBox>
           <button type="submit" disabled={busy} className={primaryClass}>
             Save details
+          </button>
+        </form>
+      </Section>
+
+      <Section title="Username" section="username" msg={msg}>
+        <form
+          onSubmit={submit(() => void run('username', () => setUsername(customer.id, usernameDraft), 'Username changed'))}
+          className="space-y-3"
+        >
+          <FieldBox label="Username" hint={`${customer.full_name} can log in with this`}>
+            <input
+              autoCapitalize="none"
+              spellCheck={false}
+              value={usernameDraft}
+              onChange={(e) => setUsernameDraft(e.target.value)}
+              className={inputClass}
+            />
+          </FieldBox>
+          <button type="submit" disabled={busy} className={primaryClass}>
+            Change username
           </button>
         </form>
       </Section>
@@ -319,7 +342,7 @@ export default function CustomerDetailPage() {
                   </span>
                 </div>
                 <p className="text-xs text-stone-600">{formatIST(o.created_at)}</p>
-                <p className="mt-1 break-words text-sm">{o.items.map((it) => `${it.quantity} x ${it.product_name}`).join(', ')}</p>
+                <p className="mt-1 break-words text-sm">{o.items.map((it) => `${formatQuantity(it.quantity, it.unit)} x ${it.product_name}`).join(', ')}</p>
                 <p className="mt-1 text-right text-sm font-bold">{formatRupees(o.total_paise)}</p>
               </li>
             ))}

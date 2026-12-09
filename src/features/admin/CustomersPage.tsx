@@ -75,7 +75,9 @@ export default function CustomersPage() {
     const q = search.trim().toLowerCase()
     return (customers ?? [])
       .filter((c) => !needsGroupOnly || c.needs_group)
-      .filter((c) => !q || c.full_name.toLowerCase().includes(q) || c.phone.includes(q))
+      .filter(
+        (c) => !q || c.full_name.toLowerCase().includes(q) || c.username.includes(q.replace(/^@/, '')) || c.phone.includes(q),
+      )
       .sort((a, b) => (needsGroupOnly ? b.created_at.localeCompare(a.created_at) : a.full_name.localeCompare(b.full_name)))
   }, [customers, needsGroupOnly, search])
 
@@ -98,7 +100,7 @@ export default function CustomersPage() {
         <input
           type="search"
           aria-label="Search customers"
-          placeholder="Search name or phone"
+          placeholder="Search name, username or phone"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className={inputClass}
@@ -132,7 +134,9 @@ export default function CustomersPage() {
               >
                 <div className="min-w-0">
                   <p className="break-words font-semibold">{c.full_name}</p>
-                  <p className="break-all text-sm text-stone-600">{c.phone}</p>
+                  <p className="break-all text-sm text-stone-600">
+                    @{c.username} · {c.phone}
+                  </p>
                   <p className="text-xs text-stone-600">
                     {c.groups.length > 0 ? c.groups.map((g) => g.name).join(', ') : 'No group'}
                   </p>

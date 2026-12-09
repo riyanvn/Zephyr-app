@@ -2,12 +2,12 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { AuthShell, ErrorNote, Field, PrimaryButton, Spinner } from '../../components/Layout'
 import { homeFor, signIn } from '../../lib/auth'
-import { friendlyError } from '../../lib/errors'
+import { friendlyErrorAsync } from '../../lib/errors'
 import { useAuth } from './useAuth'
 
 export default function LoginPage() {
   const { session, profile, loading } = useAuth()
-  const [phone, setPhone] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -20,25 +20,25 @@ export default function LoginPage() {
     setError(null)
     setBusy(true)
     try {
-      await signIn(phone, password)
+      await signIn(identifier, password)
     } catch (err) {
-      setError(friendlyError(err))
+      setError(await friendlyErrorAsync(err))
       setBusy(false)
     }
   }
 
   return (
-    <AuthShell title="Log in" subtitle="Welcome back. Enter your mobile number to order.">
+    <AuthShell title="Log in" subtitle="Welcome back. Log in to order.">
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field
-          label="Mobile number"
-          name="phone"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
+          label="Username or mobile number"
+          name="identifier"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           required
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
         />
         <Field
           label="Password"

@@ -27,10 +27,22 @@ export function phoneToEmail(phone: string): string {
   return `${p}@residents.invalid`
 }
 
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{1,29}$/
+
+/**
+ * Lowercased username, or null. Same rule as public.is_valid_username: it needs a letter,
+ * so a username can never be mistaken for a phone number.
+ */
+export function normalizeUsername(raw: string): string | null {
+  const s = raw.trim().toLowerCase()
+  return USERNAME_RE.test(s) && /[a-z]/.test(s) ? s : null
+}
+
 export type Role = 'resident' | 'admin'
 
 export type Profile = {
   id: string
+  username: string
   full_name: string
   phone: string
   address: string | null
@@ -40,6 +52,7 @@ export type Profile = {
 
 export type SignUpInput = {
   fullName: string
+  username: string
   phone: string
   password: string
   address?: string
@@ -54,13 +67,24 @@ export function isPasswordTooLong(password: string): boolean {
   return new TextEncoder().encode(password).length > MAX_PASSWORD_BYTES
 }
 
-/** Throws a Postgrest/Auth error; map it with friendlyError(). */
-export async function signIn(phone: string, password: string): Promise<void> {
-  const { error } = await supabase.auth.signInWithPassword({
-    email: phoneToEmail(phone),
-    password,
-  })
+/**
+ * Sign in with a mobile number or a username. A username goes through the login Edge Function,
+ * which alone may look up the phone behind it. Throws a Postgrest/Auth/Functions error;
+ * map it with friendlyErrorAsync().
+ */
+export async function signIn(identifier: string, password: string): Promise<void> {
+  const phone = normalizePhone(identifier)
+  if (phone) {
+    const { error } = await supabase.auth.signInWithPassword({ email: phoneToEmail(phone), password })
+    if (error) throw error
+    return
+  }
+  const username = normalizeUsername(identifier)
+  if (!username) throw new Error('invalid_login')
+  const { data, error } = await supabase.functions.invoke('login', { body: { username, password } })
   if (error) throw error
+  const { error: sessionError } = await supabase.auth.setSession(data)
+  if (sessionError) throw sessionError
 }
 
 /**
@@ -70,11 +94,19 @@ export async function signIn(phone: string, password: string): Promise<void> {
 export async function signUp(input: SignUpInput): Promise<void> {
   const phone = normalizePhone(input.phone)
   const fullName = input.fullName.trim()
+  const username = normalizeUsername(input.username)
   const address = input.address?.trim() || undefined
   if (!phone) throw new Error('invalid_phone')
   if (input.password.length < MIN_PASSWORD_LENGTH) throw new Error('password_too_short')
   if (isPasswordTooLong(input.password)) throw new Error('password_too_long')
   if (!fullName) throw new Error('invalid_full_name')
+  if (!username) throw new Error('invalid_username')
+
+  const { data: nameFree, error: nameError } = await supabase.rpc('username_available', {
+    p_username: username,
+  })
+  if (nameError) throw nameError
+  if (!nameFree) throw new Error('username_taken')
 
   const { data: available, error: checkError } = await supabase.rpc('phone_available', {
     p_phone: phone,
@@ -85,7 +117,7 @@ export async function signUp(input: SignUpInput): Promise<void> {
   const { error } = await supabase.auth.signUp({
     email: phoneToEmail(phone),
     password: input.password,
-    options: { data: { full_name: fullName, phone, address } },
+    options: { data: { full_name: fullName, username, phone, address } },
   })
   if (error) throw error
 }

@@ -430,7 +430,7 @@ describe('admin_customers, groups membership and needs_group alert', () => {
       needs_group: true,
     })
     expect(Object.keys(rows[0]).sort()).toEqual(
-      ['active', 'address', 'created_at', 'full_name', 'groups', 'id', 'needs_group', 'phone', 'role'].sort(),
+      ['active', 'address', 'created_at', 'full_name', 'groups', 'id', 'needs_group', 'phone', 'role', 'username'].sort(),
     )
 
     const meera = rows.find((r) => r.id === SEED.meera)

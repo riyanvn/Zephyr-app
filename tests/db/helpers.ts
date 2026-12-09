@@ -93,14 +93,26 @@ export function asAdminDb<T>(fn: (db: Db) => Promise<T>): Promise<T> {
   return inTransaction({}, fn)
 }
 
-/**
- * Drops and recreates schemas public, auth, storage and extensions, then applies
- * the Supabase shim, every migration in filename order, and the seed.
- */
-export async function resetDb(): Promise<void> {
-  const migrations = readdirSync(MIGRATIONS)
+const migrationFiles = () =>
+  readdirSync(MIGRATIONS)
     .filter((f) => f.endsWith('.sql'))
     .sort()
+
+/** Applies the migrations from `from` onwards, each in its own transaction as `db push` does. */
+export async function migrate(from: string): Promise<void> {
+  for (const f of migrationFiles().filter((f) => f >= from)) {
+    await asAdminDb((db) => db.query(readFileSync(join(MIGRATIONS, f), 'utf8')))
+  }
+}
+
+/**
+ * Drops and recreates schemas public, auth, storage and extensions, then applies
+ * the Supabase shim, every migration in filename order, and the seed. With
+ * `before` it stops ahead of that migration and skips the seed, to test how a
+ * migration treats rows that already exist (apply the rest with migrate()).
+ */
+export async function resetDb(before?: string): Promise<void> {
+  const migrations = migrationFiles().filter((f) => !before || f < before)
   const steps: [string, string][] = [
     [
       'drop schemas',
@@ -111,7 +123,7 @@ export async function resetDb(): Promise<void> {
       const path = join(MIGRATIONS, f)
       return [path, readFileSync(path, 'utf8')]
     }),
-    [SEED_FILE, readFileSync(SEED_FILE, 'utf8')],
+    ...(before ? [] : [[SEED_FILE, readFileSync(SEED_FILE, 'utf8')] as [string, string]]),
   ]
   await asAdminDb(async (db) => {
     for (const [name, sql] of steps) {
@@ -134,13 +146,14 @@ export async function signUpUser(
   password: string,
   data: Record<string, unknown>,
 ): Promise<string> {
+  const withUsername = { username: `u_${Math.random().toString(36).slice(2, 12)}`, ...data }
   return asAdminDb(async (db) => {
     const { rows } = await db.query<{ id: string }>(
       `insert into auth.users (aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
        values ('authenticated', 'authenticated', $1, extensions.crypt($2, extensions.gen_salt('bf')), now(),
                '{"provider":"email","providers":["email"]}', $3)
        returning id`,
-      [email, password, JSON.stringify(data)],
+      [email, password, JSON.stringify(withUsername)],
     )
     return rows[0].id
   })

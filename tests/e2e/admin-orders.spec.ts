@@ -40,7 +40,7 @@ async function newCustomer(tag: string, first: string, groupId: number): Promise
   const { data, error } = await client.auth.signUp({
     email: `${phone}@residents.invalid`,
     password: PASSWORD,
-    options: { data: { phone, full_name: fullName } },
+    options: { data: { username: `u${phone}`, phone, full_name: fullName } },
   })
   if (error) throw error
   const id = data.user!.id
@@ -75,7 +75,7 @@ async function order(c: Customer, groupId: number, productId: number, quantity: 
 
 async function adminLogIn(page: Page) {
   await page.goto('/login')
-  await page.getByLabel('Mobile number').fill('9000000001')
+  await page.getByLabel('Username or mobile number').fill('9000000001')
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Log in' }).click()
   await expect(page).toHaveURL('/admin/orders')

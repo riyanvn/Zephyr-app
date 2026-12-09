@@ -34,7 +34,7 @@ async function newCustomer(tag: string, first: string, address?: string): Promis
   const { data, error } = await client.auth.signUp({
     email: `${phone}@residents.invalid`,
     password: PASSWORD,
-    options: { data: { phone, full_name: fullName, ...(address ? { address } : {}) } },
+    options: { data: { username: `u${phone}`, phone, full_name: fullName, ...(address ? { address } : {}) } },
   })
   if (error) throw error
   return { id: data.user!.id, phone, fullName, client }
@@ -42,7 +42,7 @@ async function newCustomer(tag: string, first: string, address?: string): Promis
 
 async function logIn(page: Page, phone: string, password = PASSWORD) {
   await page.goto('/login')
-  await page.getByLabel('Mobile number', { exact: true }).fill(phone)
+  await page.getByLabel('Username or mobile number').fill(phone)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Log in' }).click()
 }
@@ -410,6 +410,25 @@ test('customers: edit details, phone, password, deactivate, admin role, groups, 
   const viaNew = await customerPage(browser, nextPhone, 'fresh-pass-9')
   await expect(viaNew).toHaveURL('/')
   await viaNew.context().close()
+
+  // Username change: refused when taken, then usable to log in and to search.
+  const username = page.getByLabel('Username', { exact: true })
+  await expect(username).toHaveValue(`u${r.phone}`)
+  await username.fill('admin')
+  await page.getByRole('button', { name: 'Change username' }).click()
+  await expect(page.getByRole('alert')).toHaveText('That username is already taken')
+  const nextName = `renamed.${nextPhone}`
+  await username.fill(nextName.toUpperCase())
+  await page.getByRole('button', { name: 'Change username' }).click()
+  await expect(page.getByTestId('customer-summary')).toContainText(`@${nextName}`)
+  const viaName = await customerPage(browser, nextName, 'fresh-pass-9')
+  await expect(viaName).toHaveURL('/')
+  await viaName.context().close()
+  await page.goto('/admin/customers')
+  await page.getByLabel('Search customers', { exact: true }).fill(nextName)
+  await expect(page.getByTestId('admin-customer')).toHaveCount(1)
+  await expect(page.getByTestId('admin-customer')).toContainText(`@${nextName}`)
+  await page.getByTestId('admin-customer').getByRole('link').click()
 
   // Deactivate, reactivate.
   await page.getByRole('button', { name: 'Deactivate' }).click()
