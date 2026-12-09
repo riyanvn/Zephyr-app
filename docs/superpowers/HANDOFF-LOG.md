@@ -179,3 +179,18 @@
   - `npm run test:e2e` — 37 passed (0 failed)
   - `npm run build` — passed (`tsc -b && vite build`)
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors on 76 files)
+
+## 2026-12-10 — Handoff to Claude for Zypher v3 enhancements
+
+- **User request & rulings confirmed:**
+  1. Rebrand `Zephyr` → `Zypher` everywhere and replace logo/PWA icons with attached green barbet bird logo (saved in `docs/superpowers/assets/zypher-logo.jpg`).
+  2. Admin can edit item quantities on any order; recalculate total and trigger `Refunded` toggle if paid and reduced/cancelled. **User ruling: do NOT roll modified order quantities back into `products.stock`** (admin updates stock manually if desired).
+  3. Products require unit of measurement + increment presets (defaults: `kg` in `0.25` increments, `numbers` in `1` increments; admin can add custom units/increments).
+  4. Admin can enter custom dates (defaulting to current date/time if blank) for order creation, status transitions, Paid, Refunded, and quantity edits, tracked for analytics & Excel export.
+  5. Sign-up/login with unique `username` or unique 10-digit `phone`. **User ruling: keep 6-character minimum password floor** (Supabase Auth limit).
+  6. Display total available stock on customer ordering cards.
+  7. Fix `By group` & `By product` showing only 1 order (verified live: DB has orders `#3`, `#4` fulfilled and `#5` pending; `AdminLayout` `includeAll` defaulted to `false`).
+  8. Expand Excel export (`Orders`, `Order items`, `Status & edit history`) with customer, username, phone, units, quantities, prices, and all status/payment/refund dates.
+- **Live state at handoff (`f896627`):**
+  - Migrations `0001`–`0006` applied on live Supabase `smepawgfikpttapnwmbp` with live data (`4` profiles, `4` groups, `3` products, `3` orders, `5` storage objects) — **all v3 SQL changes must use additive migrations `0007+`**.
+  - Added `docs/superpowers/plans/2026-12-10-v3-zypher-enhancements.md`, `docs/superpowers/HANDOFF-TO-CLAUDE.md`, and `docs/superpowers/assets/zypher-logo.jpg`.
