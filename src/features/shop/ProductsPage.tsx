@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ErrorNote, Layout } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
-import { formatRupees } from '../../lib/format'
+import { addQuantity, formatQuantity, formatRupees } from '../../lib/format'
 import { useCart } from './useCart'
 import {
   fetchGroupCatalogue,
@@ -156,8 +156,8 @@ export default function ProductsPage() {
       <ul className="space-y-3.5">
         {visibleProducts?.map((p) => {
           const inCart = cart.lines.find((l) => l.productId === p.product_id)?.quantity ?? 0
-          const soldOut = p.stock < 1
-          const atLimit = !soldOut && inCart >= p.stock
+          const soldOut = p.stock < p.increment
+          const atLimit = !soldOut && addQuantity(inCart, p.increment) > p.stock
           return (
             <li
               key={p.product_id}
@@ -176,6 +176,7 @@ export default function ProductsPage() {
                     <h2 className="font-display text-lg font-semibold leading-snug text-ink">{p.name}</h2>
                     <p className="shrink-0 tabular-nums text-lg font-bold text-forest">
                       {formatRupees(p.price_paise)}
+                      {p.unit !== 'numbers' && <span className="text-sm font-medium text-ink-muted"> / {p.unit}</span>}
                     </p>
                   </div>
                   {p.description && (
@@ -189,18 +190,20 @@ export default function ProductsPage() {
                     </span>
                   ) : (
                     <>
-                      <p className="w-full text-sm font-medium tabular-nums text-ink-muted">{p.stock} available</p>
+                      <p className="w-full text-sm font-medium tabular-nums text-ink-muted">{formatQuantity(p.stock, p.unit)} available</p>
                       <button
                         type="button"
                         disabled={atLimit}
-                        onClick={() => cart.add(p.product_id, 1)}
+                        onClick={() => cart.add(p.product_id, p.increment)}
                         className="min-h-11 rounded-xl bg-forest px-4 text-sm font-semibold text-white active:bg-forest-hover disabled:opacity-50"
                       >
                         Add to cart
                       </button>
                       {inCart > 0 && (
                         <span className="rounded-full bg-sage px-3 py-1 text-xs font-semibold tabular-nums text-forest">
-                          {atLimit ? `All ${p.stock} are in your cart` : `${inCart} in your cart`}
+                          {atLimit
+                            ? `All ${formatQuantity(inCart, p.unit)} are in your cart`
+                            : `${formatQuantity(inCart, p.unit)} in your cart`}
                         </span>
                       )}
                     </>

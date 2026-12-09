@@ -9,10 +9,11 @@ describe('friendlyError', () => {
   it.each([
     ['insufficient_stock:12:3', 'Only 3 left of this item'],
     ['insufficient_stock:12:0', 'Only 0 left of this item'],
+    ['insufficient_stock:12:0.5', 'Only 0.5 left of this item'],
     ['not_cancellable', 'This order can no longer be cancelled. Contact us to cancel this order.'],
     ['product_unavailable:7', 'This item is no longer available'],
     ['product_unavailable', 'This item is no longer available'],
-    ['invalid_quantity', 'Quantity must be at least 1'],
+    ['invalid_quantity', 'That quantity is not allowed for this item'],
     ['empty_order', 'Your order has no items'],
     ['order_too_large', 'This order is too large. Please place it in smaller parts.'],
     ['account_inactive', SWITCHED_OFF],

@@ -77,6 +77,9 @@ function ProductRow({
             )}
           </div>
           {p.description && <p className="break-words text-sm text-ink-muted">{p.description}</p>}
+          <p className="mt-1 text-xs text-ink-muted">
+            Sold {p.unit === 'numbers' ? 'by count' : `per ${p.unit}`}, in steps of {p.increment}
+          </p>
           <p className="mt-1 text-xs font-medium text-forest">{listingsText}</p>
         </div>
       </div>
@@ -92,12 +95,13 @@ function ProductRow({
           <span>Stock</span>
           <input
             aria-label={`Stock of ${p.name}`}
-            inputMode="numeric"
+            inputMode="decimal"
             value={draft}
             disabled={busy}
             onChange={(e) => setDraft(e.target.value)}
-            className="min-h-11 w-20 rounded-xl border border-oat-border bg-white px-2 text-center text-base tabular-nums text-ink"
+            className="min-h-11 w-24 rounded-xl border border-oat-border bg-white px-2 text-center text-base tabular-nums text-ink"
           />
+          {p.unit !== 'numbers' && <span className="text-ink-muted">{p.unit}</span>}
         </label>
         <button
           type="submit"
@@ -107,7 +111,7 @@ function ProductRow({
         >
           Save
         </button>
-        {next === null && <span className="text-xs font-medium text-red-800">Whole number</span>}
+        {next === null && <span className="text-xs font-medium text-red-800">Up to 3 decimals</span>}
       </form>
 
       <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">

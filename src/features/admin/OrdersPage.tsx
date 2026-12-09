@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ErrorNote } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
-import { formatIST, formatRupees } from '../../lib/format'
+import { formatIST, formatQuantity, formatRupees, linePaise } from '../../lib/format'
 import type { AdminOrder, OrderStatus } from '../../lib/grouping'
 import { setOrderPaid, setOrderRefunded, setOrderStatus } from './adminApi'
 import { useAdminData } from './adminContext'
@@ -50,9 +50,9 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
         {o.items.map((it) => (
           <li key={it.product_id} className="flex justify-between gap-3">
             <span className="min-w-0 break-words">
-              {it.quantity} x {it.product_name}
+              {formatQuantity(it.quantity, it.unit)} x {it.product_name}
             </span>
-            <span className="shrink-0 text-stone-600">{formatRupees(it.unit_price_paise * it.quantity)}</span>
+            <span className="shrink-0 text-stone-600">{formatRupees(linePaise(it.quantity, it.unit_price_paise))}</span>
           </li>
         ))}
       </ul>

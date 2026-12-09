@@ -9,7 +9,8 @@ const link = ({ isActive }: { isActive: boolean }) =>
 /** Products / cart / my orders switcher for resident pages. */
 export function ShopNav() {
   const { lines } = useCart()
-  const count = lines.reduce((n, l) => n + l.quantity, 0)
+  // Items, not quantities: "Cart (0.75)" means nothing.
+  const count = lines.length
   return (
     <nav aria-label="Shop" className="mb-6 flex gap-1.5 rounded-2xl border border-oat-border bg-oat p-1.5">
       <NavLink to="/" end className={link}>

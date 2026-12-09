@@ -35,10 +35,32 @@ export function parseRupeesToPaise(text: string): number | null {
   return Number.isSafeInteger(paise) && paise <= INT_MAX ? paise : null
 }
 
-/** Whole non-negative number from text, or null. */
-export function parseStock(text: string): number | null {
-  const t = text.trim()
-  if (!/^\d+$/.test(t)) return null
-  const n = Number(t)
-  return n <= INT_MAX ? n : null
+// Quantities are numeric(12, 3) in the database. Do the sums in thousandths so
+// 0.1 + 0.2 stays 0.3.
+const thousandths = (quantity: number) => Math.round(quantity * 1000)
+
+export const addQuantity = (a: number, b: number): number => (thousandths(a) + thousandths(b)) / 1000
+
+/** "1.25 kg"; plain counts ('numbers') show just the number. */
+export function formatQuantity(quantity: number, unit: string): string {
+  const n = String(thousandths(quantity) / 1000)
+  return unit === 'numbers' ? n : `${n} ${unit}`
 }
+
+export const isStepOf = (quantity: number, step: number): boolean => thousandths(quantity) % thousandths(step) === 0
+
+/** The largest multiple of step that fits in stock. */
+export const wholeSteps = (stock: number, step: number): number =>
+  (Math.floor(thousandths(stock) / thousandths(step)) * thousandths(step)) / 1000
+
+/** Same rounding as Postgres round(quantity * price_paise). */
+export const linePaise = (quantity: number, pricePaise: number): number =>
+  Math.round((thousandths(quantity) * pricePaise) / 1000)
+
+/** A non-negative number with up to 3 decimals from text, or null. */
+export function parseQuantity(text: string): number | null {
+  const t = text.trim()
+  return /^(\d{1,9}(\.\d{1,3})?|\.\d{1,3})$/.test(t) ? Number(t) : null
+}
+
+export const parseStock = parseQuantity

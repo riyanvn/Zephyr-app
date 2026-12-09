@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ErrorNote, Layout } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
-import { formatIST, formatRupees } from '../../lib/format'
+import { formatIST, formatQuantity, formatRupees, linePaise } from '../../lib/format'
 import type { OrderStatus } from '../../lib/grouping'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 import { supabase } from '../../lib/supabase'
@@ -14,7 +14,7 @@ type MyOrder = {
   total_paise: number
   created_at: string
   can_cancel: boolean
-  items: { product_name: string; unit_price_paise: number; quantity: number }[]
+  items: { product_name: string; unit: string; unit_price_paise: number; quantity: number }[]
 }
 
 export default function MyOrdersPage() {
@@ -87,10 +87,10 @@ export default function MyOrdersPage() {
               {o.items.map((it, i) => (
                 <li key={i} className="flex justify-between gap-3">
                   <span className="text-ink">
-                    {it.quantity} x {it.product_name}
+                    {formatQuantity(it.quantity, it.unit)} x {it.product_name}
                   </span>
                   <span className="tabular-nums text-ink-muted">
-                    {formatRupees(it.unit_price_paise * it.quantity)}
+                    {formatRupees(linePaise(it.quantity, it.unit_price_paise))}
                   </span>
                 </li>
               ))}

@@ -9,8 +9,12 @@ export type AdminProduct = {
   description: string | null
   photo_path: string | null
   stock: number
+  unit: string
+  increment: number
   active: boolean
 }
+
+export type UnitPreset = { id: number; unit: string; increment: number }
 
 export type AdminGroup = {
   id: number
@@ -81,8 +85,22 @@ export type ProductInput = {
   description: string | null
   /** Left out on an edit that did not change it, so orders placed meanwhile keep their units. */
   stock?: number
+  unit: string
+  increment: number
   active: boolean
   photo_path: string | null
+}
+
+export async function fetchUnitPresets(): Promise<UnitPreset[]> {
+  const { data, error } = await supabase.from('unit_presets').select('*').order('id')
+  if (error) throw error
+  return (data as UnitPreset[] | null) ?? []
+}
+
+export async function addUnitPreset(unit: string, increment: number): Promise<void> {
+  const { error } = await supabase.from('unit_presets').insert({ unit, increment })
+  // Already there is as good as added.
+  if (error && error.code !== '23505') throw error
 }
 
 export async function fetchAllProducts(): Promise<AdminProduct[]> {

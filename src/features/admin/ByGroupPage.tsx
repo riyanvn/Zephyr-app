@@ -1,4 +1,4 @@
-import { formatIST, formatRupees } from '../../lib/format'
+import { formatIST, formatQuantity, formatRupees, linePaise } from '../../lib/format'
 import { groupByGroup } from '../../lib/grouping'
 import { useAdminData } from './adminContext'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
@@ -33,9 +33,9 @@ export default function ByGroupPage() {
                   {o.items.map((it) => (
                     <li key={it.product_id} className="flex justify-between gap-3">
                       <span className="min-w-0 break-words">
-                        {it.quantity} x {it.product_name}
+                        {formatQuantity(it.quantity, it.unit)} x {it.product_name}
                       </span>
-                      <span className="shrink-0 text-stone-600">{formatRupees(it.unit_price_paise * it.quantity)}</span>
+                      <span className="shrink-0 text-stone-600">{formatRupees(linePaise(it.quantity, it.unit_price_paise))}</span>
                     </li>
                   ))}
                 </ul>

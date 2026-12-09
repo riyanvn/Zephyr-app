@@ -56,13 +56,13 @@ describe('cancelled orders are listed but not counted', () => {
       order({
         id: 1,
         group_name: 'North',
-        items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 12000, quantity: 1 }],
+        items: [{ product_id: 1, product_name: 'Pickle', unit: 'numbers', unit_price_paise: 12000, quantity: 1 }],
       }),
       order({
         id: 2,
         group_name: 'South',
         status: 'cancelled',
-        items: [{ product_id: 1, product_name: 'Pickle', unit_price_paise: 13000, quantity: 7 }],
+        items: [{ product_id: 1, product_name: 'Pickle', unit: 'numbers', unit_price_paise: 13000, quantity: 7 }],
       }),
     ])
     expect(row.totalQuantity).toBe(1)
@@ -81,8 +81,8 @@ describe('groupByProduct', () => {
         group_id: 1,
         group_name: 'North',
         items: [
-          { product_id: 2, product_name: 'Lime', unit_price_paise: 8000, quantity: 1 },
-          { product_id: 1, product_name: 'Mango', unit_price_paise: 12000, quantity: 2 },
+          { product_id: 2, product_name: 'Lime', unit: 'numbers', unit_price_paise: 8000, quantity: 1 },
+          { product_id: 1, product_name: 'Mango', unit: 'numbers', unit_price_paise: 12000, quantity: 2 },
         ],
       }),
       order({
@@ -92,7 +92,7 @@ describe('groupByProduct', () => {
         group_id: 2,
         group_name: 'South',
         status: 'fulfilled',
-        items: [{ product_id: 1, product_name: 'Mango', unit_price_paise: 13000, quantity: 3 }],
+        items: [{ product_id: 1, product_name: 'Mango', unit: 'numbers', unit_price_paise: 13000, quantity: 3 }],
       }),
     ])
     expect(rows.map((r) => r.productName)).toEqual(['Lime', 'Mango'])
@@ -122,6 +122,23 @@ describe('groupByProduct', () => {
         orderId: 8,
         status: 'fulfilled',
       },
+    ])
+  })
+})
+
+describe('groupByProduct with units', () => {
+  const item = (quantity: number, unit: string) => [
+    { product_id: 5, product_name: 'Rice', unit_price_paise: 100, quantity, unit },
+  ]
+  it('adds decimal quantities exactly and keeps different units apart', () => {
+    const rows = groupByProduct([
+      order({ items: item(0.1, 'kg') }),
+      order({ items: item(0.2, 'kg') }),
+      order({ items: item(2, 'numbers') }),
+    ])
+    expect(rows.map((r) => [r.unit, r.totalQuantity, r.byGroup[0].quantity])).toEqual([
+      ['kg', 0.3, 0.3],
+      ['numbers', 2, 2],
     ])
   })
 })

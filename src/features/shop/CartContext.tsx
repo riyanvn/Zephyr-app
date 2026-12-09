@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { addQuantity } from '../../lib/format'
 import { useAuth } from '../auth/useAuth'
 import { CartContext, type Cart, type CartLine } from './useCart'
 
@@ -8,7 +9,7 @@ const LAST_GROUP_KEY = 'last-group-v2'
 function isLine(v: unknown): v is CartLine {
   if (typeof v !== 'object' || v === null) return false
   const l = v as Record<string, unknown>
-  return Number.isInteger(l.productId) && Number.isInteger(l.quantity) && (l.quantity as number) > 0
+  return Number.isInteger(l.productId) && Number.isFinite(l.quantity) && (l.quantity as number) > 0
 }
 
 function readLastGroup(userId: string): number | null {
@@ -70,7 +71,7 @@ function write(userId: string, groupId: number | null, lines: CartLine[]) {
 }
 
 function toQuantity(q: number): number {
-  return Number.isFinite(q) ? Math.floor(q) : 0
+  return Number.isFinite(q) ? addQuantity(q, 0) : 0
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -99,17 +100,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setState((s) => (s.groupId === groupId ? s : { ...s, groupId, lines: [] })),
       add: (productId, quantity = 1) => {
         const q = toQuantity(quantity)
-        if (q < 1) return
+        if (q <= 0) return
         updateLines((lines) =>
           lines.some((l) => l.productId === productId)
-            ? lines.map((l) => (l.productId === productId ? { ...l, quantity: l.quantity + q } : l))
+            ? lines.map((l) => (l.productId === productId ? { ...l, quantity: addQuantity(l.quantity, q) } : l))
             : [...lines, { productId, quantity: q }],
         )
       },
       setQuantity: (productId, quantity) => {
         const q = toQuantity(quantity)
         updateLines((lines) =>
-          q < 1
+          q <= 0
             ? lines.filter((l) => l.productId !== productId)
             : lines.map((l) => (l.productId === productId ? { ...l, quantity: q } : l)),
         )

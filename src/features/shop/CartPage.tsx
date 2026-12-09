@@ -2,7 +2,15 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ErrorNote, Layout } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
-import { formatRupees } from '../../lib/format'
+import {
+  addQuantity,
+  formatQuantity,
+  formatRupees,
+  isStepOf,
+  linePaise,
+  parseQuantity,
+  wholeSteps,
+} from '../../lib/format'
 import { supabase } from '../../lib/supabase'
 import { useCart } from './useCart'
 import {
@@ -23,31 +31,31 @@ const stepper =
 function QuantityInput({
   label,
   value,
-  max,
+  wholeNumbers,
   onCommit,
 }: {
   label: string
   value: number
-  max: number
+  wholeNumbers: boolean
   onCommit: (n: number) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const commit = () => {
-    const n = Number.parseInt(draft ?? '', 10)
-    if (Number.isInteger(n) && n >= 1) onCommit(Math.min(n, max))
+    const n = parseQuantity(draft ?? '')
+    if (n !== null && n > 0) onCommit(n)
     setDraft(null)
   }
   return (
     <input
       aria-label={label}
-      inputMode="numeric"
+      inputMode={wholeNumbers ? 'numeric' : 'decimal'}
       value={draft ?? String(value)}
-      onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
+      onChange={(e) => setDraft(e.target.value.replace(/[^0-9.]/g, ''))}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') commit()
       }}
-      className="min-h-11 w-14 rounded-lg border border-oat-border bg-white text-center text-base tabular-nums text-ink"
+      className="min-h-11 w-16 rounded-lg border border-oat-border bg-white text-center text-base tabular-nums text-ink"
     />
   )
 }
@@ -59,6 +67,7 @@ export default function CartPage() {
   const [products, setProducts] = useState<CatalogueProduct[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [stepError, setStepError] = useState<{ productId: number; message: string } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -110,8 +119,26 @@ export default function CartPage() {
     line,
     product: products?.find((p) => p.product_id === line.productId),
   }))
-  const total = rows.reduce((sum, r) => sum + (r.product ? r.product.price_paise * r.line.quantity : 0), 0)
-  const hasMissing = rows.some((r) => !r.product || r.product.stock < 1)
+  const total = rows.reduce((sum, r) => sum + (r.product ? linePaise(r.line.quantity, r.product.price_paise) : 0), 0)
+  // Nothing left, or a quantity that no longer fits the product's step: the order cannot be placed.
+  const blocked = rows.some(
+    (r) => !r.product || r.product.stock < r.product.increment || !isStepOf(r.line.quantity, r.product.increment),
+  )
+
+  function setQuantity(productId: number, quantity: number) {
+    setStepError(null)
+    cart.setQuantity(productId, quantity)
+  }
+
+  function typeQuantity(product: CatalogueProduct, quantity: number) {
+    if (!isStepOf(quantity, product.increment)) {
+      const step = formatQuantity(product.increment, product.unit)
+      setStepError({ productId: product.product_id, message: `Enter a multiple of ${step}` })
+      return
+    }
+    const most = Math.max(wholeSteps(product.stock, product.increment), product.increment)
+    setQuantity(product.product_id, Math.min(quantity, most))
+  }
 
   async function placeOrder() {
     if (activeGroupId === null) return
@@ -169,16 +196,24 @@ export default function CartPage() {
                       <div>
                         <h2 className="font-display text-lg font-semibold text-ink">{product.name}</h2>
                         <p className="text-sm tabular-nums text-ink-muted">
-                          {formatRupees(product.price_paise)} each
+                          {formatRupees(product.price_paise)}{' '}
+                          {product.unit === 'numbers' ? 'each' : `per ${product.unit}`}
                         </p>
                       </div>
                       <p className="tabular-nums text-base font-bold text-forest">
-                        {formatRupees(product.price_paise * line.quantity)}
+                        {formatRupees(linePaise(line.quantity, product.price_paise))}
                       </p>
                     </div>
                     {line.quantity > product.stock && (
                       <p className="mt-2 text-sm font-medium text-red-800">
-                        {product.stock < 1 ? 'Out of stock' : `Only ${product.stock} left of this item`}
+                        {product.stock < product.increment
+                          ? 'Out of stock'
+                          : `Only ${formatQuantity(product.stock, product.unit)} left of this item`}
+                      </p>
+                    )}
+                    {!isStepOf(line.quantity, product.increment) && (
+                      <p className="mt-2 text-sm font-medium text-red-800">
+                        Choose a multiple of {formatQuantity(product.increment, product.unit)}
                       </p>
                     )}
                     <div className="mt-3 flex items-center gap-2">
@@ -186,7 +221,7 @@ export default function CartPage() {
                         <button
                           type="button"
                           aria-label={`Decrease ${product.name}`}
-                          onClick={() => cart.setQuantity(line.productId, line.quantity - 1)}
+                          onClick={() => setQuantity(line.productId, addQuantity(line.quantity, -product.increment))}
                           className={stepper}
                         >
                           -
@@ -194,14 +229,14 @@ export default function CartPage() {
                         <QuantityInput
                           label={`Quantity of ${product.name}`}
                           value={line.quantity}
-                          max={Math.max(product.stock, 1)}
-                          onCommit={(n) => cart.setQuantity(line.productId, n)}
+                          wholeNumbers={Number.isInteger(product.increment)}
+                          onCommit={(n) => typeQuantity(product, n)}
                         />
                         <button
                           type="button"
                           aria-label={`Increase ${product.name}`}
-                          disabled={line.quantity >= product.stock}
-                          onClick={() => cart.setQuantity(line.productId, line.quantity + 1)}
+                          disabled={addQuantity(line.quantity, product.increment) > product.stock}
+                          onClick={() => setQuantity(line.productId, addQuantity(line.quantity, product.increment))}
                           className={stepper}
                         >
                           +
@@ -216,6 +251,11 @@ export default function CartPage() {
                         Remove
                       </button>
                     </div>
+                    {stepError?.productId === line.productId && (
+                      <div className="mt-2">
+                        <ErrorNote message={stepError.message} />
+                      </div>
+                    )}
                   </>
                 )}
               </li>
@@ -233,7 +273,7 @@ export default function CartPage() {
               <ErrorNote message={error} />
               <button
                 type="button"
-                disabled={busy || !products || hasMissing || activeGroupId === null}
+                disabled={busy || !products || blocked || activeGroupId === null}
                 onClick={() => void placeOrder()}
                 className="min-h-12 w-full rounded-xl bg-forest px-4 text-base font-semibold text-white active:bg-forest-hover disabled:opacity-60"
               >

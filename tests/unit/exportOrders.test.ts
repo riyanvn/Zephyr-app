@@ -18,8 +18,8 @@ const sampleOrders: AdminOrder[] = [
     group_id: 1,
     group_name: 'Meadow Homes',
     items: [
-      { product_id: 10, product_name: 'Heirloom Tomatoes', unit_price_paise: 9000, quantity: 2 },
-      { product_id: 11, product_name: 'Baby Spinach', unit_price_paise: 6550, quantity: 1 },
+      { product_id: 10, product_name: 'Heirloom Tomatoes', unit: 'numbers', unit_price_paise: 9000, quantity: 2 },
+      { product_id: 11, product_name: 'Baby Spinach', unit: 'numbers', unit_price_paise: 6550, quantity: 1 },
     ],
   },
   {
@@ -35,7 +35,7 @@ const sampleOrders: AdminOrder[] = [
     phone: '9123456789',
     group_id: 2,
     group_name: 'Riverside Colony',
-    items: [{ product_id: 10, product_name: 'Heirloom Tomatoes', unit_price_paise: 11000, quantity: 1 }],
+    items: [{ product_id: 10, product_name: 'Heirloom Tomatoes', unit: 'numbers', unit_price_paise: 11000, quantity: 1 }],
   },
 ]
 

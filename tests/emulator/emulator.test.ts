@@ -218,7 +218,7 @@ describe('as meera (resident)', () => {
       can_cancel: true,
     })
     expect(mine.data[0].items).toEqual([
-      { product_name: 'Mango pickle', unit_price_paise: 12000, quantity: 2 },
+      { product_name: 'Mango pickle', unit: 'numbers', unit_price_paise: 12000, quantity: 2 },
     ])
 
     const admin = await meera.from('order_admin').select('*')

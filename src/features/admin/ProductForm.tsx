@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ErrorNote } from '../../components/Layout'
-import { formatRupees, parseRupeesToPaise, parseStock } from '../../lib/format'
+import { formatRupees, parseQuantity, parseRupeesToPaise, parseStock } from '../../lib/format'
 import { photoUrl } from '../shop/products'
 import {
   addGroupProduct,
+  addUnitPreset,
+  fetchUnitPresets,
   removeGroupProduct,
   saveProduct,
   shownError,
@@ -12,6 +14,7 @@ import {
   type AdminGroup,
   type AdminProduct,
   type GroupProductRow,
+  type UnitPreset,
 } from './adminApi'
 import { buttonClass, FieldBox, inputClass, primaryClass } from './fields'
 
@@ -107,6 +110,11 @@ export default function ProductForm({
   const [name, setName] = useState(product?.name ?? '')
   const [description, setDescription] = useState(product?.description ?? '')
   const [stock, setStock] = useState(String(product?.stock ?? 0))
+  const [unit, setUnit] = useState(product?.unit ?? '')
+  const [increment, setIncrement] = useState(product ? String(product.increment) : '')
+  const [presets, setPresets] = useState<UnitPreset[]>([])
+  const [custom, setCustom] = useState<{ unit: string; step: string } | null>(null)
+  const [unitError, setUnitError] = useState<string | null>(null)
   const [active, setActive] = useState(product?.active ?? true)
   const [photoPath, setPhotoPath] = useState(product?.photo_path ?? null)
   const [file, setFile] = useState<File | null>(null)
@@ -131,11 +139,64 @@ export default function ProductForm({
     set(v)
   }
 
+  useEffect(() => {
+    let cancelled = false
+    fetchUnitPresets().then(
+      (rows) => {
+        if (!cancelled) setPresets(rows)
+      },
+      (e: unknown) => {
+        if (!cancelled) setUnitError(shownError(e))
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // The product's own unit and step stay choosable even if no preset has them.
+  const units = [...new Set([...presets.map((p) => p.unit), ...(unit ? [unit] : [])])]
+  const steps = [
+    ...new Set([
+      ...presets.filter((p) => p.unit === unit).map((p) => String(p.increment)),
+      ...(increment ? [increment] : []),
+    ]),
+  ]
+
+  function chooseUnit(next: string) {
+    setError(null)
+    setUnit(next)
+    setIncrement(String(presets.find((p) => p.unit === next)?.increment ?? ''))
+  }
+
+  async function addCustom() {
+    if (!custom) return
+    const typed = custom.unit.trim()
+    const step = parseQuantity(custom.step)
+    if (!typed) return setUnitError('Enter a unit name')
+    if (step === null || step <= 0) return setUnitError('Enter a step above 0, like 0.5 or 1')
+    const name = units.find((u) => u.toLowerCase() === typed.toLowerCase()) ?? typed
+    setBusy(true)
+    setUnitError(null)
+    try {
+      await addUnitPreset(name, step)
+      setPresets(await fetchUnitPresets())
+      setError(null)
+      setUnit(name)
+      setIncrement(String(step))
+      setCustom(null)
+    } catch (e) {
+      setUnitError(shownError(e))
+    }
+    setBusy(false)
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     const stockNum = parseStock(stock)
     if (!name.trim()) return setError('Enter a product name')
-    if (stockNum === null) return setError('Stock must be a whole number, 0 or more')
+    if (stockNum === null) return setError('Stock must be a number, 0 or more, with up to 3 decimals')
+    if (!unit || !increment) return setError('Choose a unit')
     setBusy(true)
     setError(null)
     try {
@@ -145,6 +206,8 @@ export default function ProductForm({
         description: description.trim() || null,
         // Stock moves with every order. Send only when changed on an edit.
         ...(product === null || stockNum !== product.stock ? { stock: stockNum } : {}),
+        unit,
+        increment: Number(increment),
         active,
         photo_path: path,
       })
@@ -186,8 +249,89 @@ export default function ProductForm({
         <FieldBox label="Name">
           <input value={name} onChange={(e) => edit(setName)(e.target.value)} className={inputClass} />
         </FieldBox>
+        <div className="grid grid-cols-2 gap-2">
+          <FieldBox label="Unit">
+            <select aria-label="Unit" value={unit} onChange={(e) => chooseUnit(e.target.value)} className={inputClass}>
+              <option value="">Choose...</option>
+              {units.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </FieldBox>
+          <FieldBox label="Step">
+            <select
+              aria-label="Step"
+              value={increment}
+              disabled={!unit}
+              onChange={(e) => edit(setIncrement)(e.target.value)}
+              className={inputClass}
+            >
+              {steps.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </FieldBox>
+        </div>
+        {custom ? (
+          <div
+            className="space-y-2 rounded-xl border border-oat-border bg-linen p-3"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                void addCustom()
+              }
+            }}
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <FieldBox label="New unit name">
+                <input
+                  value={custom.unit}
+                  maxLength={20}
+                  onChange={(e) => setCustom({ ...custom, unit: e.target.value })}
+                  className={inputClass}
+                />
+              </FieldBox>
+              <FieldBox label="New step">
+                <input
+                  inputMode="decimal"
+                  value={custom.step}
+                  onChange={(e) => setCustom({ ...custom, step: e.target.value })}
+                  className={inputClass}
+                />
+              </FieldBox>
+            </div>
+            <ErrorNote message={unitError} />
+            <div className="flex gap-2">
+              <button type="button" disabled={busy} onClick={() => void addCustom()} className={buttonClass}>
+                Add unit
+              </button>
+              <button type="button" disabled={busy} onClick={() => setCustom(null)} className={buttonClass}>
+                Close
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setUnitError(null)
+                setError(null)
+                setCustom({ unit, step: '' })
+              }}
+              className={buttonClass}
+            >
+              Add custom unit or step
+            </button>
+            <ErrorNote message={unitError} />
+          </>
+        )}
         <FieldBox label="Stock">
-          <input inputMode="numeric" value={stock} onChange={(e) => edit(setStock)(e.target.value)} className={inputClass} />
+          <input inputMode="decimal" value={stock} onChange={(e) => edit(setStock)(e.target.value)} className={inputClass} />
         </FieldBox>
         <FieldBox label="Description">
           <textarea

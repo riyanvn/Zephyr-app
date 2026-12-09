@@ -1,3 +1,5 @@
+import { addQuantity } from './format'
+
 export type OrderStatus = 'pending' | 'fulfilled' | 'cancelled'
 
 export type AdminOrder = {
@@ -13,7 +15,7 @@ export type AdminOrder = {
   phone: string
   group_id: number
   group_name: string
-  items: { product_id: number; product_name: string; unit_price_paise: number; quantity: number }[]
+  items: { product_id: number; product_name: string; unit: string; unit_price_paise: number; quantity: number }[]
 }
 
 export type OrderFilter = {
@@ -50,10 +52,12 @@ export function groupByGroup(orders: AdminOrder[]) {
 }
 
 export function groupByProduct(orders: AdminOrder[]) {
+  // Keyed by product and unit: 2 kg and 2 pieces of one product cannot be added.
   const map = new Map<
-    number,
+    string,
     {
       productId: number
+      unit: string
       productName: string
       totalQuantity: number
       groupTotals: Map<string, number>
@@ -70,16 +74,18 @@ export function groupByProduct(orders: AdminOrder[]) {
   >()
   for (const o of orders) {
     for (const it of o.items) {
-      const g = map.get(it.product_id) ?? {
+      const key = `${it.product_id}:${it.unit}`
+      const g = map.get(key) ?? {
         productId: it.product_id,
+        unit: it.unit,
         productName: it.product_name,
         totalQuantity: 0,
         groupTotals: new Map<string, number>(),
         buyers: [],
       }
       if (o.status !== 'cancelled') {
-        g.totalQuantity += it.quantity
-        g.groupTotals.set(o.group_name, (g.groupTotals.get(o.group_name) ?? 0) + it.quantity)
+        g.totalQuantity = addQuantity(g.totalQuantity, it.quantity)
+        g.groupTotals.set(o.group_name, addQuantity(g.groupTotals.get(o.group_name) ?? 0, it.quantity))
       }
       g.buyers.push({
         fullName: o.full_name,
@@ -90,7 +96,7 @@ export function groupByProduct(orders: AdminOrder[]) {
         orderId: o.id,
         status: o.status,
       })
-      map.set(it.product_id, g)
+      map.set(key, g)
     }
   }
   return [...map.values()]

@@ -12,6 +12,9 @@ export type CatalogueProduct = {
   photo_path: string | null
   price_paise: number
   stock: number
+  unit: string
+  /** Quantities are ordered in multiples of this (0.25 kg, 1 piece). */
+  increment: number
 }
 
 export async function fetchMyGroups(): Promise<CustomerGroup[]> {

@@ -254,6 +254,7 @@ test('master products: add with photo, list in group from edit, stock inline, ar
   await page.getByRole('button', { name: 'Add product' }).click()
   await page.getByLabel('Name', { exact: true }).fill(name)
   await page.getByLabel('Stock', { exact: true }).fill('0')
+  await page.getByLabel('Unit', { exact: true }).selectOption('numbers')
   await page.getByLabel('Description', { exact: true }).fill('Alphonso, sold by the dozen')
   await page.getByLabel('Photo', { exact: true }).setInputFiles({
     name: 'mango.png',
@@ -475,4 +476,51 @@ test('group detail: shows an error alert if loading fails instead of endless Loa
   )
   await page.goto('/admin/groups/1')
   await expect(page.getByRole('alert')).toBeVisible()
+})
+
+test('product form: unit and step are required, custom units can be added, stock takes decimals', async ({
+  page,
+}) => {
+  const tag = `U${rand()}`
+  tags.push(tag)
+  const name = `Greens ${tag}`
+  const unit = `bunch${tag}`.toLowerCase()
+
+  await adminPage(page)
+  await page.goto('/admin/products')
+  await page.getByRole('button', { name: 'Add product' }).click()
+  await page.getByLabel('Name', { exact: true }).fill(name)
+  await page.getByLabel('Stock', { exact: true }).fill('2.5')
+  await page.getByRole('button', { name: 'Save product' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Choose a unit')
+
+  const unitSelect = page.getByLabel('Unit', { exact: true })
+  const stepSelect = page.getByLabel('Step', { exact: true })
+  await unitSelect.selectOption('kg')
+  await expect(stepSelect).toHaveValue('0.25')
+
+  await page.getByRole('button', { name: 'Add custom unit or step' }).click()
+  await page.getByLabel('New unit name').fill(unit)
+  await page.getByLabel('New step').fill('0')
+  await page.getByRole('button', { name: 'Add unit', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Enter a step above 0, like 0.5 or 1')
+  await page.getByLabel('New step').fill('0.5')
+  await page.getByRole('button', { name: 'Add unit', exact: true }).click()
+  await expect(unitSelect).toHaveValue(unit)
+  await expect(stepSelect).toHaveValue('0.5')
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+  await shot(page, 'admin-product-units')
+  await page.getByRole('button', { name: 'Save product' }).click()
+
+  const row = productRow(page, name)
+  await expect(row).toContainText(`Sold per ${unit}, in steps of 0.5`)
+  const stockInput = row.getByRole('textbox', { name: `Stock of ${name}` })
+  await expect(stockInput).toHaveValue('2.5')
+  await stockInput.fill('3.75')
+  await stockInput.press('Enter')
+  await expect(row.getByRole('button', { name: `Save stock of ${name}` })).toBeDisabled()
+
+  const { data } = await admin.from('products').select('stock, unit, increment').eq('name', name)
+  expect(data).toEqual([{ stock: 3.75, unit, increment: 0.5 }])
 })

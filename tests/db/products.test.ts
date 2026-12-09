@@ -352,3 +352,59 @@ describe('product-photos storage', () => {
     ).rejects.toMatchObject({ code: '42501' })
   })
 })
+
+describe('units of measurement', () => {
+  const presets = (userId: string) =>
+    asUser(userId, async (db) =>
+      (await db.query('select unit, increment from public.unit_presets order by id')).rows,
+    )
+
+  it('starts with kg in steps of 0.25 and numbers in steps of 1', async () => {
+    expect(await presets(SEED.admin)).toEqual([
+      { unit: 'kg', increment: 0.25 },
+      { unit: 'numbers', increment: 1 },
+    ])
+  })
+
+  it('lets only the admin read and add presets', async () => {
+    expect(await presets(SEED.meera)).toEqual([])
+    await expect(
+      asUser(SEED.meera, (db) => db.query("insert into public.unit_presets (unit, increment) values ('bunch', 1)")),
+    ).rejects.toMatchObject({ code: '42501' })
+    await expect(asAnon((db) => db.query('select * from public.unit_presets'))).rejects.toMatchObject({
+      code: '42501',
+    })
+    await asUser(SEED.admin, (db) => db.query("insert into public.unit_presets (unit, increment) values ('bunch', 0.5)"))
+    expect(await presets(SEED.admin)).toContainEqual({ unit: 'bunch', increment: 0.5 })
+  })
+
+  it.each([
+    ["' '", '1'],
+    ["' kg'", '1'],
+    ["'kg'", '0'],
+    ["'kg'", '-0.25'],
+  ])('refuses preset (%s, %s)', async (unit, increment) => {
+    await expect(
+      asUser(SEED.admin, (db) =>
+        db.query(`insert into public.unit_presets (unit, increment) values (${unit}, ${increment})`),
+      ),
+    ).rejects.toMatchObject({ code: '23514' })
+  })
+
+  it('refuses the same unit and step twice, whatever the case', async () => {
+    await expect(
+      asUser(SEED.admin, (db) => db.query("insert into public.unit_presets (unit, increment) values ('KG', 0.25)")),
+    ).rejects.toMatchObject({ code: '23505' })
+  })
+
+  it('gives existing products numbers in steps of 1, and allows decimal stock', async () => {
+    expect(await product(SEED_PRODUCTS.mango)).toMatchObject({ unit: 'numbers', increment: 1, stock: 20 })
+    await asUser(SEED.admin, (db) =>
+      db.query('update public.products set stock = 2.375 where id = $1', [SEED_PRODUCTS.mango]),
+    )
+    expect(await product(SEED_PRODUCTS.mango)).toMatchObject({ stock: 2.375 })
+    await expect(
+      asUser(SEED.admin, (db) => db.query('update public.products set increment = 0 where id = $1', [SEED_PRODUCTS.mango])),
+    ).rejects.toMatchObject({ code: '23514' })
+  })
+})

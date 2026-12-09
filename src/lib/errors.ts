@@ -3,7 +3,7 @@ const SWITCHED_OFF = 'Your account has been switched off. Please contact us.'
 
 const MESSAGES: Record<string, string> = {
   not_cancellable: 'This order can no longer be cancelled. Contact us to cancel this order.',
-  invalid_quantity: 'Quantity must be at least 1',
+  invalid_quantity: 'That quantity is not allowed for this item',
   empty_order: 'Your order has no items',
   order_too_large: 'This order is too large. Please place it in smaller parts.',
   account_inactive: SWITCHED_OFF,
@@ -25,7 +25,7 @@ const MESSAGES: Record<string, string> = {
 }
 
 function fromToken(token: string): string | null {
-  const stock = /^insufficient_stock:[^:]*:(\d+)$/.exec(token)
+  const stock = /^insufficient_stock:[^:]*:(\d+(?:\.\d+)?)$/.exec(token)
   if (stock) return `Only ${stock[1]} left of this item`
   if (token === 'product_unavailable' || token.startsWith('product_unavailable:')) {
     return 'This item is no longer available'

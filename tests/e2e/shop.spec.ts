@@ -242,3 +242,57 @@ test('cart is kept across reloads and private to each customer', async ({ page }
   await expect(page.getByRole('link', { name: 'Cart' })).toBeVisible()
   await expect(page.getByRole('link', { name: /Cart \(/ })).toHaveCount(0)
 })
+
+test('a kg product is ordered in 0.25 steps, within stock, with the unit shown', async ({ page }) => {
+  const name = `Tomatoes ${Math.random().toString(36).slice(2, 8)}`
+  const created = await admin
+    .from('products')
+    .insert({ name, stock: 1.1, unit: 'kg', increment: 0.25 })
+    .select()
+  expect(created.error).toBeNull()
+  const id = Number((created.data as { id: number }[])[0].id)
+  await admin.from('group_products').insert({ group_id: NORTH, product_id: id, price_paise: 12000 })
+  const { phone } = await newCustomerInGroup(admin, NORTH)
+
+  try {
+    await logIn(page, phone)
+    const item = card(page, name)
+    await expect(item).toContainText('₹120.00 / kg')
+    await expect(item.getByText('1.1 kg available', { exact: true })).toBeVisible()
+    await item.getByRole('button', { name: 'Add to cart' }).click()
+    await expect(item).toContainText('0.25 kg in your cart')
+    await expectNoOverflow(page)
+    await expectAccessible(page)
+
+    await page.getByRole('link', { name: /Cart/ }).click()
+    const quantity = page.getByLabel(`Quantity of ${name}`)
+    await expect(quantity).toHaveValue('0.25')
+    await page.getByRole('button', { name: `Increase ${name}` }).click()
+    await expect(quantity).toHaveValue('0.5')
+    await expect(page.getByTestId('cart-total')).toHaveText('₹60.00')
+
+    await quantity.fill('0.3')
+    await quantity.press('Enter')
+    await expect(page.getByRole('alert')).toHaveText('Enter a multiple of 0.25 kg')
+    await expect(quantity).toHaveValue('0.5')
+
+    // More than is left: the largest step that fits (1.1 kg of stock -> 1 kg).
+    await quantity.fill('9')
+    await quantity.press('Enter')
+    await expect(quantity).toHaveValue('1')
+    await expect(page.getByRole('button', { name: `Increase ${name}` })).toBeDisabled()
+    await expectNoOverflow(page)
+    await expectAccessible(page)
+
+    await page.getByRole('button', { name: 'Place order' }).click()
+    await expect(page).toHaveURL('/orders')
+    await expect(page.getByTestId('order').first()).toContainText(`1 kg x ${name}`)
+
+    // 0.1 kg left is less than one step.
+    await page.getByRole('link', { name: 'Products' }).click()
+    await expect(page.getByRole('heading', { name: 'Products' })).toBeVisible()
+    await expect(card(page, name)).toContainText('Out of stock')
+  } finally {
+    await admin.from('products').update({ active: false }).eq('id', id)
+  }
+})

@@ -46,6 +46,9 @@ export const SEED_PRODUCTS = {
 /** Password of every seed user. */
 export const SEED_PASSWORD = 'test-pass-1'
 
+// numeric columns come back as numbers, as they do through the Data API's JSON.
+pg.types.setTypeParser(1700, Number)
+
 const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 4 })
 
 export async function closeDb(): Promise<void> {

@@ -1,4 +1,4 @@
-import { formatRupees } from '../../lib/format'
+import { formatQuantity, formatRupees } from '../../lib/format'
 import { groupByProduct } from '../../lib/grouping'
 import { useAdminData } from './adminContext'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
@@ -10,14 +10,14 @@ export default function ByProductPage() {
   return (
     <ul className="space-y-3">
       {rows.map((r) => (
-        <li key={r.productId} data-testid="product-row" className="rounded-2xl border border-oat-border bg-white shadow-xs">
+        <li key={`${r.productId}:${r.unit}`} data-testid="product-row" className="rounded-2xl border border-oat-border bg-white shadow-xs">
           <details className="group">
             <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-3 px-4 py-3">
               <span className="font-display min-w-0 break-words font-semibold text-ink">{r.productName}</span>
               <span className="flex shrink-0 items-center gap-2">
                 <span className="text-xs font-medium text-ink-muted">Qty</span>
                 <span className="text-lg font-bold tabular-nums text-forest" aria-label={`Total quantity of ${r.productName}`}>
-                  {r.totalQuantity}
+                  {formatQuantity(r.totalQuantity, r.unit)}
                 </span>
                 <span aria-hidden="true" className="text-ink-muted group-open:rotate-90">
                   ›
@@ -28,7 +28,7 @@ export default function ByProductPage() {
               <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-oat-border bg-linen px-4 py-2 text-xs font-medium text-ink-muted">
                 {r.byGroup.map((g) => (
                   <span key={g.groupName}>
-                    {g.groupName}: {g.quantity}
+                    {g.groupName}: {formatQuantity(g.quantity, r.unit)}
                   </span>
                 ))}
               </div>
@@ -46,7 +46,7 @@ export default function ByProductPage() {
                     </span>
                   </span>
                   <span className={`shrink-0 font-semibold ${b.status === 'cancelled' ? 'text-stone-600 line-through' : ''}`}>
-                    x {b.quantity}
+                    x {formatQuantity(b.quantity, r.unit)}
                   </span>
                 </li>
               ))}

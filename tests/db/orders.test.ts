@@ -87,14 +87,14 @@ describe('my_groups and group_catalogue', () => {
 
   it('group_catalogue returns active, available listings with that group price and shared stock, ordered by name', async () => {
     expect(await groupCatalogue(SEED.meera, north)).toEqual([
-      { product_id: lime, name: 'Lime pickle', description: 'Tart, 250 g', photo_path: null, price_paise: 8000, stock: 1 },
-      { product_id: mango, name: 'Mango pickle', description: 'Homemade, 500 g jar', photo_path: null, price_paise: 12000, stock: 20 },
+      { product_id: lime, name: 'Lime pickle', description: 'Tart, 250 g', photo_path: null, price_paise: 8000, stock: 1, unit: 'numbers', increment: 1 },
+      { product_id: mango, name: 'Mango pickle', description: 'Homemade, 500 g jar', photo_path: null, price_paise: 12000, stock: 20, unit: 'numbers', increment: 1 },
     ])
     expect(await groupCatalogue(SEED.meera, south)).toEqual([
-      { product_id: mango, name: 'Mango pickle', description: 'Homemade, 500 g jar', photo_path: null, price_paise: 13000, stock: 20 },
+      { product_id: mango, name: 'Mango pickle', description: 'Homemade, 500 g jar', photo_path: null, price_paise: 13000, stock: 20, unit: 'numbers', increment: 1 },
     ])
     expect(await groupCatalogue(SEED.arjun, south)).toEqual([
-      { product_id: mango, name: 'Mango pickle', description: 'Homemade, 500 g jar', photo_path: null, price_paise: 13000, stock: 20 },
+      { product_id: mango, name: 'Mango pickle', description: 'Homemade, 500 g jar', photo_path: null, price_paise: 13000, stock: 20, unit: 'numbers', increment: 1 },
     ])
   })
 
@@ -110,7 +110,7 @@ describe('my_groups and group_catalogue', () => {
       )
     })
     expect(await groupCatalogue(SEED.meera, north)).toEqual([
-      { product_id: mango, name: 'Mango pickle', description: 'Homemade, 500 g jar', photo_path: null, price_paise: 12000, stock: 20 },
+      { product_id: mango, name: 'Mango pickle', description: 'Homemade, 500 g jar', photo_path: null, price_paise: 12000, stock: 20, unit: 'numbers', increment: 1 },
     ])
   })
 
@@ -315,7 +315,7 @@ describe('place_order', () => {
 
   it('refuses order_too_large when total exceeds int', async () => {
     await asAdminDb(async (db) => {
-      await db.query('update public.products set stock = 2147483647 where id = $1', [mango])
+      await db.query('update public.products set stock = 999999999 where id = $1', [mango])
       await db.query(
         'update public.group_products set price_paise = 2147483647 where group_id = $1 and product_id = $2',
         [north, mango],
@@ -324,7 +324,7 @@ describe('place_order', () => {
     await expect(
       placeOrder(SEED.meera, north, [{ product_id: mango, quantity: 2 }]),
     ).rejects.toMatchObject(p0001('order_too_large'))
-    expect(await stock(mango)).toBe(2147483647)
+    expect(await stock(mango)).toBe(999999999)
 
     const id = await placeOrder(SEED.meera, north, [{ product_id: mango, quantity: 1 }])
     expect(await orderRow(id)).toMatchObject({ total_paise: 2147483647 })
@@ -561,5 +561,64 @@ describe('admin', () => {
       asUser(SEED.admin, (db) => db.query('delete from public.products where id = $1', [mango])),
     ).rejects.toMatchObject({ code: '23503' })
     expect(await stock(mango)).toBe(19)
+  })
+})
+
+describe('units and decimal quantities', () => {
+  // Mango sold by the kg in steps of 0.25: North ₹120.50 per kg.
+  async function byTheKg(stockKg = 2) {
+    await asAdminDb(async (db) => {
+      await db.query("update public.products set unit = 'kg', increment = 0.25, stock = $2 where id = $1", [mango, stockKg])
+      await db.query('update public.group_products set price_paise = 12050 where group_id = $1 and product_id = $2', [north, mango])
+    })
+  }
+  const items = async (orderId: number) =>
+    (await asAdminDb((db) => db.query('select unit, quantity from public.order_items where order_id = $1', [orderId]))).rows
+
+  it('group_catalogue returns the unit and increment with the stock', async () => {
+    await byTheKg(2.5)
+    const rows = await groupCatalogue(SEED.meera, north)
+    expect(rows).toContainEqual(
+      expect.objectContaining({ product_id: mango, unit: 'kg', increment: 0.25, stock: 2.5 }),
+    )
+  })
+
+  it('sells fractions in steps of the increment, with exact stock and a rounded total', async () => {
+    await byTheKg(2)
+    const id = await placeOrder(SEED.meera, north, [{ product_id: mango, quantity: 0.25 }])
+    expect(await stock(mango)).toBe(1.75)
+    // 0.25 * 12050 = 3012.5, rounded half up.
+    expect(await orderRow(id)).toMatchObject({ total_paise: 3013 })
+    expect(await items(id)).toEqual([{ unit: 'kg', quantity: 0.25 }])
+    expect((await myOrders(SEED.meera))[0].items).toEqual([
+      { product_name: 'Mango pickle', unit: 'kg', unit_price_paise: 12050, quantity: 0.25 },
+    ])
+
+    await cancel(SEED.meera, id)
+    expect(await stock(mango)).toBe(2)
+  })
+
+  it('merges lines before checking the step', async () => {
+    await byTheKg(2)
+    const id = await placeOrder(SEED.meera, north, [
+      { product_id: mango, quantity: 0.1 },
+      { product_id: mango, quantity: 0.4 },
+    ])
+    expect(await items(id)).toEqual([{ unit: 'kg', quantity: 0.5 }])
+  })
+
+  it.each([0.3, 0.2, 0.2501, 1000000000])('refuses %j kg when sold in steps of 0.25', async (quantity) => {
+    await byTheKg(2)
+    await expect(placeOrder(SEED.meera, north, [{ product_id: mango, quantity }])).rejects.toMatchObject(
+      p0001('invalid_quantity'),
+    )
+    expect(await stock(mango)).toBe(2)
+  })
+
+  it('reports what is left without trailing zeros', async () => {
+    await byTheKg(0.5)
+    await expect(placeOrder(SEED.meera, north, [{ product_id: mango, quantity: 0.75 }])).rejects.toMatchObject(
+      p0001(`insufficient_stock:${mango}:0.5`),
+    )
   })
 })
