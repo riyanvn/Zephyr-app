@@ -398,7 +398,7 @@ test('excel export: Download filtered and Download all produce valid .xlsx files
   const filteredPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download filtered (.xlsx)' }).click()
   const filteredDownload = await filteredPromise
-  expect(filteredDownload.suggestedFilename()).toMatch(/^zephyr-orders-filtered-\d{4}-\d{2}-\d{2}\.xlsx$/)
+  expect(filteredDownload.suggestedFilename()).toMatch(/^zypher-orders-filtered-\d{4}-\d{2}-\d{2}\.xlsx$/)
   const filteredBytes = fs.readFileSync(await filteredDownload.path())
   expect(filteredBytes.subarray(0, 2).toString('utf8')).toBe('PK')
   expect(filteredBytes.toString('latin1')).toContain('xl/worksheets/sheet2.xml')
@@ -406,7 +406,7 @@ test('excel export: Download filtered and Download all produce valid .xlsx files
   const allPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download all (.xlsx)' }).click()
   const allDownload = await allPromise
-  expect(allDownload.suggestedFilename()).toMatch(/^zephyr-orders-all-\d{4}-\d{2}-\d{2}\.xlsx$/)
+  expect(allDownload.suggestedFilename()).toMatch(/^zypher-orders-all-\d{4}-\d{2}-\d{2}\.xlsx$/)
   const allBytes = fs.readFileSync(await allDownload.path())
   expect(allBytes.subarray(0, 2).toString('utf8')).toBe('PK')
   expect(allBytes.toString('latin1')).toContain('xl/worksheets/sheet2.xml')

@@ -16,14 +16,15 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Zephyr',
-        short_name: 'Zephyr',
+        name: 'Zypher',
+        short_name: 'Zypher',
         description: 'Farm-direct organic produce, straight from the farmer to your community group.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
         theme_color: THEME_COLOR,
-        background_color: THEME_COLOR,
+        // The icons sit on white, so the splash screen is white too.
+        background_color: '#FFFFFF',
         icons: [
           { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },

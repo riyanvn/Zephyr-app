@@ -25,7 +25,7 @@ function summarizeItems(order: AdminOrder): string {
 }
 
 export function excelFilename(scope: ExportScope, now: Date = new Date()): string {
-  return `zephyr-orders-${scope}-${istDate.format(now)}.xlsx`
+  return `zypher-orders-${scope}-${istDate.format(now)}.xlsx`
 }
 
 const ORDERS_COLUMNS: SheetOptions<never>['columns'] = [

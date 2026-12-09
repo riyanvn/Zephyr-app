@@ -1,22 +1,11 @@
 import type { ReactNode } from 'react'
 import { useAuth } from '../features/auth/useAuth'
 
-export const APP_NAME = 'Zephyr'
+export const APP_NAME = 'Zypher'
 
-/** Minimal botanical leaf + breeze emblem matching public/favicon.svg. */
+/** The Zypher bird, from public/logo.png (scripts/make-icons.mjs). */
 export function BrandMark({ className = 'size-8' }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 512 512"
-      className={`shrink-0 rounded-xl ${className}`}
-    >
-      <rect width="512" height="512" rx="112" fill="#1B4332" />
-      <path d="M162 322c4-112 72-180 184-188-8 106-66 172-162 178" fill="#FBF9F4" />
-      <path d="M158 338c38-58 92-104 156-132" fill="none" stroke="#1B4332" strokeWidth="18" strokeLinecap="round" />
-      <path d="M148 360c44 16 116 12 184-26" fill="none" stroke="#E9C46A" strokeWidth="20" strokeLinecap="round" />
-    </svg>
-  )
+  return <img src="/logo.png" alt="" className={`shrink-0 rounded-xl bg-white ${className}`} />
 }
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {
@@ -27,7 +16,7 @@ export function Spinner({ label = 'Loading' }: { label?: string }) {
   )
 }
 
-/** Shell for signed-in pages: Zephyr wordmark, signed-in name, log out. */
+/** Shell for signed-in pages: Zypher wordmark, signed-in name, log out. */
 export function Layout({ children }: { children: ReactNode }) {
   const { profile, signOut } = useAuth()
   return (

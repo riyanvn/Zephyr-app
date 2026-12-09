@@ -30,7 +30,7 @@ export default function SignUpPage() {
   }
 
   return (
-    <AuthShell title="Create your account" subtitle="Sign up with your mobile number to join a Zephyr delivery group.">
+    <AuthShell title="Create your account" subtitle="Sign up with your mobile number to join a Zypher delivery group.">
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <Field
           label="Name"

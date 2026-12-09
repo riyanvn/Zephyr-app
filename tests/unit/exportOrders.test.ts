@@ -41,8 +41,8 @@ const sampleOrders: AdminOrder[] = [
 
 describe('excelFilename', () => {
   it('builds IST-dated filenames for all and filtered exports', () => {
-    expect(excelFilename('all', new Date('2026-12-09T10:00:00Z'))).toBe('zephyr-orders-all-2026-12-09.xlsx')
-    expect(excelFilename('filtered', new Date('2026-12-09T19:00:00Z'))).toBe('zephyr-orders-filtered-2026-12-10.xlsx')
+    expect(excelFilename('all', new Date('2026-12-09T10:00:00Z'))).toBe('zypher-orders-all-2026-12-09.xlsx')
+    expect(excelFilename('filtered', new Date('2026-12-09T19:00:00Z'))).toBe('zypher-orders-filtered-2026-12-10.xlsx')
   })
 })
 

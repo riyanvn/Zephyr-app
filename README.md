@@ -1,4 +1,4 @@
-# Community Orders
+# Zypher — Community Orders
 
 A private ordering web app for a community (about 150 customers). Customers sign up with their name, 10-digit Indian mobile number, password and an optional address. An admin adds each customer to one or more delivery groups. Customers see only the products offered in their groups at that group's price, pick a group when ordering, view their orders, and can cancel any pending order. Payment happens offline; the app only records it.
 
@@ -109,7 +109,7 @@ Send them the website address.
 
 The icon then opens the app full screen. Updates arrive on their own.
 
-To change the app's name, edit `name` and `short_name` in `vite.config.ts` (`short_name` is the label under the icon). To change the icon, edit `scripts/make-icons.mjs` and run `node scripts/make-icons.mjs`.
+To change the app's name, edit `name` and `short_name` in `vite.config.ts` (`short_name` is the label under the icon). To change the logo or icons, replace `docs/superpowers/assets/zypher-logo.jpg` (or edit `scripts/make-icons.mjs`) and run `node scripts/make-icons.mjs`.
 
 ## 5. Everyday admin tasks
 
