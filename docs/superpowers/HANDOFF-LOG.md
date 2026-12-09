@@ -194,3 +194,26 @@
 - **Live state at handoff (`f896627`):**
   - Migrations `0001`–`0006` applied on live Supabase `smepawgfikpttapnwmbp` with live data (`4` profiles, `4` groups, `3` products, `3` orders, `5` storage objects) — **all v3 SQL changes must use additive migrations `0007+`**.
   - Added `docs/superpowers/plans/2026-12-10-v3-zypher-enhancements.md`, `docs/superpowers/HANDOFF-TO-CLAUDE.md`, and `docs/superpowers/assets/zypher-logo.jpg`.
+
+## 2026-12-10 — Zypher v3: Tasks 1–7 done, live deployment pending
+
+- **What I did (branch `build/order-app`, commits after `6af0ab9`):**
+  - Renamed to Zypher; bird illustration as logo, favicon and PWA icons.
+  - By group / By product show all orders by default, with a "Pending only" option.
+  - Available stock on product cards; units and decimal steps (`0007`), usernames and the `login` Edge Function (`0008`), admin quantity edits, refunds, order/status dates and history (`0009`).
+  - Excel export: Orders, Order items, Status & edit history.
+- **Tests run (sequentially):** unit 101, database 318, emulator 38, browser 42, `build` and `lint`: all passed.
+- **Review:** self-review of the branch; no second reviewer.
+- **NOT done — nothing has touched the live system:**
+  - `0007`–`0009` are not applied to Supabase `smepawgfikpttapnwmbp`; `login` is not deployed; nothing is pushed to GitHub.
+  - Reason: the Supabase connector in this session has no permission for that project.
+- **Deploy order (the push auto-deploys the website, so it comes last):**
+  1. Back up the live data to a file outside this repository.
+  2. Check which migration versions the live project records, then apply `0007`, `0008`, `0009` in order.
+  3. Deploy `login` with JWT verification off (`supabase/config.jsonc`). `admin-users` is unchanged.
+  4. Check the existing profiles (note the usernames given to them) and orders `#3`–`#5`.
+  5. `git push github build/order-app`, then check the live site.
+  - Between steps 2 and 5 the old website cannot create new accounts (no username field), so do them together.
+- **Worth knowing:**
+  - Existing products become "numbers" in steps of 1 until edited.
+  - Username logins all reach Supabase Auth from the function's address, so they likely share one rate limit; mobile-number login is not affected.
