@@ -189,6 +189,7 @@ export default function ProductsPage() {
                     </span>
                   ) : (
                     <>
+                      <p className="w-full text-sm font-medium tabular-nums text-ink-muted">{p.stock} available</p>
                       <button
                         type="button"
                         disabled={atLimit}

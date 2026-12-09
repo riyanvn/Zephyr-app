@@ -82,6 +82,9 @@ test('meera sees group switcher and different prices per group; arjun sees no sw
   await expect(mangoNorth).toContainText('₹120.00')
   await expect(mangoNorth.locator('img')).toHaveAttribute('src', /product-photos\/seed\/mango\.jpg/)
   await expect(card(page, 'Lime pickle')).toContainText('₹80.00')
+  // Total available stock is shown before anything is added to the cart.
+  await expect(mangoNorth.getByText('20 available', { exact: true })).toBeVisible()
+  await expect(card(page, 'Lime pickle').getByText('1 available', { exact: true })).toBeVisible()
   await expect(page.getByText('Archived jam')).toHaveCount(0)
 
   await expectAccessible(page)
@@ -207,6 +210,7 @@ test('shared stock: ordering the last Lime pickle in North makes it Out of stock
   await expect(page.getByRole('heading', { name: 'Products' })).toBeVisible()
   const lime = card(page, 'Lime pickle')
   await expect(lime).toContainText('Out of stock')
+  await expect(lime).not.toContainText('available')
   await expect(lime.getByRole('button')).toHaveCount(0)
 
   // Shortfall during checkout keeps the cart and shows available stock.
