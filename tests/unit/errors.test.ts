@@ -74,6 +74,13 @@ describe('friendlyError', () => {
     expect(friendlyError(e)).toBe('Only admins can do that')
   })
 
+  it.each([
+    ['order_cancelled', 'This order is cancelled. Reopen it to change quantities.'],
+    ['invalid_date', 'Choose a date'],
+  ])('explains %s', (code, message) => {
+    expect(friendlyError({ code: 'P0001', message: code })).toBe(message)
+  })
+
   it('no longer knows the v1 apartment codes', () => {
     for (const code of ['invalid_apartment']) {
       expect(friendlyError(code)).toBe(GENERIC)

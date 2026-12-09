@@ -11,11 +11,30 @@ export type AdminOrder = {
   refunded: boolean
   refund_due: boolean
   customer_id: string
+  username: string
   full_name: string
   phone: string
   group_id: number
   group_name: string
-  items: { product_id: number; product_name: string; unit: string; unit_price_paise: number; quantity: number }[]
+  items: { id: number; product_id: number; product_name: string; unit: string; unit_price_paise: number; quantity: number }[]
+  /** What was paid and sent back; refund_amount_paise is what is still owed. */
+  paid_paise: number
+  refunded_paise: number
+  refund_amount_paise: number
+  status_changed_at: string
+  fulfilled_at: string | null
+  cancelled_at: string | null
+  paid_at: string | null
+  refunded_at: string | null
+  events: OrderEvent[]
+}
+
+export type OrderEvent = {
+  event_type: 'created' | 'status' | 'paid' | 'refunded' | 'quantity' | 'order_date'
+  from_value: string | null
+  to_value: string | null
+  note: string | null
+  event_at: string
 }
 
 export type OrderFilter = {
@@ -36,7 +55,10 @@ export function filterOrders(orders: AdminOrder[], f: OrderFilter): AdminOrder[]
       (!f.refundDue || o.refund_due) &&
       (!f.groupId || o.group_id === f.groupId) &&
       (!f.customerId || o.customer_id === f.customerId) &&
-      (!q || o.full_name.toLowerCase().includes(q) || o.phone.includes(q)),
+      (!q ||
+        o.full_name.toLowerCase().includes(q) ||
+        o.username.includes(q.replace(/^@/, '')) ||
+        o.phone.includes(q)),
   )
 }
 

@@ -26,6 +26,8 @@ const MESSAGES: Record<string, string> = {
   invalid_username: 'Username: 2 to 30 letters, numbers, dots, dashes or underscores, with at least one letter',
   over_request_rate_limit: 'Too many attempts. Please wait a few minutes and try again.',
   order_not_found: 'We could not find that order',
+  order_cancelled: 'This order is cancelled. Reopen it to change quantities.',
+  invalid_date: 'Choose a date',
 }
 
 function fromToken(token: string): string | null {

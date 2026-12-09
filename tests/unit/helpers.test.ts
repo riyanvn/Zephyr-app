@@ -8,7 +8,7 @@ import {
   signIn,
   signUp,
 } from '../../src/lib/auth'
-import { formatIST, formatRupees } from '../../src/lib/format'
+import { formatIST, formatRupees, istDay, moveToDay } from '../../src/lib/format'
 import { PHONE_CASES } from '../phone-cases'
 
 describe('isPasswordTooLong (bcrypt and GoTrue stop at 72 bytes)', () => {
@@ -68,6 +68,15 @@ describe('formatIST', () => {
     const s = formatIST('2026-12-08T18:45:00Z')
     expect(s).toContain('9 Dec 2026')
     expect(s).toContain('12:15 am')
+  })
+})
+
+describe('IST days', () => {
+  it('names the day in India, not in UTC', () => {
+    expect(istDay('2026-12-08T18:45:00Z')).toBe('2026-12-09')
+  })
+  it('moves an instant to another day and keeps the time of day in India', () => {
+    expect(moveToDay('2026-12-08T18:45:00Z', '2026-01-15')).toBe('2026-01-14T18:45:00.000Z')
   })
 })
 

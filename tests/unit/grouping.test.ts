@@ -8,10 +8,22 @@ import {
 } from '../../src/lib/grouping'
 
 let nextId = 1
-function order(p: Partial<AdminOrder> & { items?: AdminOrder['items'] }): AdminOrder {
+type Item = Omit<AdminOrder['items'][number], 'id'>
+function order({ items = [], ...p }: Partial<Omit<AdminOrder, 'items'>> & { items?: Item[] }): AdminOrder {
   const id = p.id ?? nextId++
   return {
     id,
+    items: items.map((it, i) => ({ id: i + 1, ...it })),
+    username: 'someone',
+    paid_paise: 0,
+    refunded_paise: 0,
+    refund_amount_paise: 0,
+    status_changed_at: '2026-12-08T10:00:00Z',
+    fulfilled_at: null,
+    cancelled_at: null,
+    paid_at: null,
+    refunded_at: null,
+    events: [],
     created_at: '2026-12-08T10:00:00Z',
     status: 'pending',
     total_paise: 0,
@@ -23,7 +35,6 @@ function order(p: Partial<AdminOrder> & { items?: AdminOrder['items'] }): AdminO
     phone: '9000000002',
     group_id: 1,
     group_name: 'North',
-    items: [],
     ...p,
   }
 }
@@ -168,6 +179,11 @@ describe('filterOrders', () => {
   it('groupId and customerId', () => {
     expect(ids(filterOrders(all, { groupId: 2 }))).toEqual([2, 3])
     expect(ids(filterOrders(all, { customerId: 'm' }))).toEqual([1])
+  })
+  it('search matches a username, with or without @', () => {
+    const rows = [order({ id: 7, username: 'ripe.mango', full_name: 'A B' }), order({ id: 8 })]
+    expect(ids(filterOrders(rows, { search: 'RIPE' }))).toEqual([7])
+    expect(ids(filterOrders(rows, { search: '@ripe' }))).toEqual([7])
   })
   it('search matches name or phone, case-insensitively', () => {
     expect(ids(filterOrders(all, { search: 'mee' }))).toEqual([1])

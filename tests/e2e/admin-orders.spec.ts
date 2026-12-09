@@ -401,6 +401,67 @@ test('admin order views pass axe and fit 390px phone with no overflow', async ({
   await shot('admin-by-product')
 })
 
+test('edit quantities and dates: refunds follow the money and stock is untouched', async ({ page }) => {
+  const tag = `Q${rand()}`
+  const group = await newGroup(`Hill ${tag}`)
+  const name = `Rice ${tag}`
+  const product = await newProduct(name, 50)
+  await listInGroup(group, product, 10000)
+  const customer = await newCustomer(tag, 'Asha', group)
+  const o = await order(customer, group, product, 3)
+  await admin.rpc('admin_set_paid', { p_order_id: o, p_paid: true })
+  const stockNow = async () => {
+    const { data } = await admin.from('products').select('stock').eq('id', product)
+    return (data as { stock: number }[])[0].stock
+  }
+
+  await adminLogIn(page)
+  await search(page, tag)
+  const card = adminOrder(page, o)
+  await expect(card).toContainText(`@u${customer.phone}`)
+  await card.getByText('Edit quantities and dates').click()
+
+  const quantity = card.getByRole('textbox', { name: `Quantity of ${name}` })
+  const saveQuantity = card.getByRole('button', { name: `Save quantity of ${name}` })
+  await expect(quantity).toHaveValue('3')
+  await quantity.fill('0')
+  await saveQuantity.click()
+  await expect(card.getByRole('alert')).toHaveText('Enter a quantity above 0, with up to 3 decimals')
+  await quantity.fill('1.5')
+  await saveQuantity.click()
+  await expect(card).toContainText('Refund due: ₹150.00')
+  await expect(card).toContainText(`1.5 x ${name}`)
+  expect(await stockNow()).toBe(47)
+
+  await card.getByLabel(`Refunded, order ${o}`).click()
+  await expect(card).toContainText('Refunded so far: ₹150.00')
+  await expect(card).not.toContainText('Refund due')
+
+  await card.getByLabel('Change date').fill('2026-01-15')
+  await card.getByLabel(`Status of order ${o}`).selectOption('fulfilled')
+  await expect(card).toContainText('Fulfilled on 15 Jan 2026')
+
+  await card.getByLabel('Order date', { exact: true }).fill('2026-01-10')
+  await card.getByRole('button', { name: 'Save order date' }).click()
+  await expect(card.getByTestId('order-date')).toContainText('10 Jan 2026')
+
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+  await page.screenshot({ path: 'test-results/screens/admin-order-edit-390.png', fullPage: true })
+
+  await page.reload()
+  await search(page, tag)
+  await expect(card).toContainText('Fulfilled on 15 Jan 2026')
+  await expect(card.getByTestId('order-date')).toContainText('10 Jan 2026')
+
+  await card.getByLabel(`Status of order ${o}`).selectOption('cancelled')
+  await expect(card).toContainText('Refund due: ₹150.00')
+  await card.getByText('Edit quantities and dates').click()
+  await expect(card.getByRole('textbox', { name: `Quantity of ${name}` })).toBeDisabled()
+  await expect(card).toContainText('Reopen the order to change quantities.')
+  expect(await stockNow()).toBe(48.5)
+})
+
 test('excel export: Download filtered and Download all produce valid .xlsx files and handle fetch errors', async ({ page }) => {
   const tag = `X${rand()}`
   const gA = await newGroup(`North ${tag}`)

@@ -497,6 +497,7 @@ describe('admin_orders', () => {
         'created_at',
         'customer_id',
         'full_name',
+        'username',
         'group_id',
         'group_name',
         'id',
@@ -507,6 +508,15 @@ describe('admin_orders', () => {
         'refunded',
         'status',
         'total_paise',
+        'paid_paise',
+        'refunded_paise',
+        'refund_amount_paise',
+        'status_changed_at',
+        'fulfilled_at',
+        'cancelled_at',
+        'paid_at',
+        'refunded_at',
+        'events',
       ].sort(),
     )
     expect(rows[0]).toMatchObject({

@@ -25,6 +25,20 @@ export function formatIST(iso: string): string {
     .replace(/\b(am|pm)\b/gi, (m) => m.toLowerCase())
 }
 
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** The 'YYYY-MM-DD' day in India for an instant. */
+export function istDay(iso: string | number): string {
+  return new Date(new Date(iso).getTime() + IST_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+/** The same time of day (in India, which has no daylight saving) on another day. */
+export function moveToDay(iso: string, day: string): string {
+  const days = (Date.parse(day) - Date.parse(istDay(iso))) / DAY_MS
+  return new Date(Date.parse(iso) + days * DAY_MS).toISOString()
+}
+
 const INT_MAX = 2_147_483_647
 
 /** "45.50" rupees to 4550 paise by reading the digits, with no float maths. Null if invalid. */

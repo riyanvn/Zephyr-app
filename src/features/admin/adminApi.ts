@@ -64,20 +64,22 @@ export async function fetchAdminOrders(from: string | null, to: string | null): 
   return (data as AdminOrder[] | null) ?? []
 }
 
-export async function setOrderStatus(orderId: number, status: OrderStatus): Promise<void> {
-  const { error } = await supabase.rpc('admin_set_status', { p_order_id: orderId, p_status: status })
+// `at` dates the change; leave it out for "now" (JSON drops undefined arguments).
+async function orderRpc(fn: string, args: Record<string, unknown>): Promise<void> {
+  const { error } = await supabase.rpc(fn, args)
   if (error) throw error
 }
 
-export async function setOrderPaid(orderId: number, paid: boolean): Promise<void> {
-  const { error } = await supabase.rpc('admin_set_paid', { p_order_id: orderId, p_paid: paid })
-  if (error) throw error
-}
-
-export async function setOrderRefunded(orderId: number, refunded: boolean): Promise<void> {
-  const { error } = await supabase.rpc('admin_set_refunded', { p_order_id: orderId, p_refunded: refunded })
-  if (error) throw error
-}
+export const setOrderStatus = (orderId: number, status: OrderStatus, at?: string) =>
+  orderRpc('admin_set_status', { p_order_id: orderId, p_status: status, p_at: at })
+export const setOrderPaid = (orderId: number, paid: boolean, at?: string) =>
+  orderRpc('admin_set_paid', { p_order_id: orderId, p_paid: paid, p_at: at })
+export const setOrderRefunded = (orderId: number, refunded: boolean, at?: string) =>
+  orderRpc('admin_set_refunded', { p_order_id: orderId, p_refunded: refunded, p_at: at })
+export const setItemQuantity = (itemId: number, quantity: number, at?: string) =>
+  orderRpc('admin_set_order_item_quantity', { p_order_item_id: itemId, p_quantity: quantity, p_at: at })
+export const setOrderCreatedAt = (orderId: number, createdAt: string) =>
+  orderRpc('admin_set_order_created_at', { p_order_id: orderId, p_created_at: createdAt })
 
 // Master products
 
