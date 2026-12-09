@@ -6,6 +6,11 @@
   // working directory name when running `supabase init`.
   "project_id": "order-app",
 
+  // login is called by people who are not signed in yet, so the gateway must not ask for a JWT.
+  "functions": {
+    "login": { "verify_jwt": false },
+  },
+
   "api": {
     "enabled": true,
     // Port to use for the API URL.

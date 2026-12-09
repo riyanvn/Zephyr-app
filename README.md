@@ -26,13 +26,14 @@ In the Supabase dashboard, go to **Authentication**, then **Sign In / Providers*
 2. Under **Email**, switch **Confirm email** off. Customers have no real email address, so nobody could confirm.
 3. "Secure email change" can stay as it is. It makes no difference here, because the admin function confirms changes itself.
 
-### 1.3 Deploy the admin function
+### 1.3 Deploy the functions
 
-This function lets the admin set a customer's mobile number, password and active state.
+`admin-users` lets the admin set a customer's mobile number, password and active state. `login` lets people log in with their username (a mobile number works without it).
 
 1. Run `npx supabase functions deploy admin-users --use-api`. The `--use-api` part means Docker is not needed.
 2. Set no secrets. Supabase gives every function `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` on its own. To check: dashboard, **Edge Functions**, then **Secrets**. Those three should be listed. If one is missing, add it there with the value from **Project Settings**, then **API**.
-3. In **Edge Functions**, confirm `admin-users` shows as deployed.
+3. Run `npx supabase functions deploy login --use-api --no-verify-jwt`. People calling it are not signed in yet.
+4. In **Edge Functions**, confirm `admin-users` and `login` show as deployed.
 
 ### 1.4 Make the first admin
 
