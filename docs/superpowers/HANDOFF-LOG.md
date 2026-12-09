@@ -163,3 +163,19 @@
   - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors on 74 files)
   - `npm run test:unit` — 5 files, 76 passed
   - `npm run test:e2e` — 36 passed (0 failed)
+
+## 2026-12-09 — Admin Excel (.xlsx) export (all & filtered)
+
+- **What I did:**
+  - Installed `write-excel-file` (`package.json`, `package-lock.json`) and created `docs/superpowers/plans/2026-12-09-admin-excel-export.md`.
+  - Added `src/lib/exportOrders.ts` (`excelFilename`, `buildOrderWorkbook`, `downloadOrdersExcel` via dynamic `import('write-excel-file/browser')` so customer routes pay zero extra bundle weight and Workbox precaches the split chunk).
+  - Workbook produces two sheets (`Orders` summary + `Order items` flattened rows) with bold headers, 10-digit mobile numbers kept as strings (`type: String`), numeric INR values (`format: '0.00'`), IST timestamps, status labels, and paid/refunded/refund-due flags.
+  - Added `Download filtered (.xlsx)` (exports currently filtered `orders`) and `Download all (.xlsx)` (fetches `fetchAdminOrders(null, null)` unconditionally) buttons in `src/features/admin/AdminLayout.tsx` with `ErrorNote` alerts on fetch errors.
+  - Added unit tests (`tests/unit/exportOrders.test.ts`) and E2E verification (`tests/e2e/admin-orders.spec.ts`).
+- **Tests run:**
+  - `npm run test:unit` — 6 files, 79 passed
+  - `npm run test:db` — 8 files, 253 passed
+  - `npm run test:emulator` — 1 file, 36 passed
+  - `npm run test:e2e` — 37 passed (0 failed)
+  - `npm run build` — passed (`tsc -b && vite build`)
+  - `npm run lint` — passed (`oxlint`: 0 warnings, 0 errors on 76 files)

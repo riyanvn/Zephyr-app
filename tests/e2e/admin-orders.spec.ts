@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { expect, test, type Page } from '@playwright/test'
 import { expectAccessible, expectNoOverflow } from './a11y'
@@ -378,4 +379,42 @@ test('admin order views pass axe and fit 390px phone with no overflow', async ({
   await expectNoOverflow(page)
   await expectAccessible(page)
   await shot('admin-by-product')
+})
+
+test('excel export: Download filtered and Download all produce valid .xlsx files and handle fetch errors', async ({ page }) => {
+  const tag = `X${rand()}`
+  const gA = await newGroup(`North ${tag}`)
+  const product = await newProduct(`Spinach ${tag}`, 50)
+  await listInGroup(gA, product, 6500)
+  const a = await newCustomer(tag, 'Kiran', gA)
+  await order(a, gA, product, 2)
+
+  await adminLogIn(page)
+  await search(page, tag)
+  await expect(page.getByTestId('admin-order')).toHaveCount(1)
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+
+  const filteredPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download filtered (.xlsx)' }).click()
+  const filteredDownload = await filteredPromise
+  expect(filteredDownload.suggestedFilename()).toMatch(/^zephyr-orders-filtered-\d{4}-\d{2}-\d{2}\.xlsx$/)
+  const filteredBytes = fs.readFileSync(await filteredDownload.path())
+  expect(filteredBytes.subarray(0, 2).toString('utf8')).toBe('PK')
+  expect(filteredBytes.toString('latin1')).toContain('xl/worksheets/sheet2.xml')
+
+  const allPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download all (.xlsx)' }).click()
+  const allDownload = await allPromise
+  expect(allDownload.suggestedFilename()).toMatch(/^zephyr-orders-all-\d{4}-\d{2}-\d{2}\.xlsx$/)
+  const allBytes = fs.readFileSync(await allDownload.path())
+  expect(allBytes.subarray(0, 2).toString('utf8')).toBe('PK')
+  expect(allBytes.toString('latin1')).toContain('xl/worksheets/sheet2.xml')
+  expect(allBytes.length).toBeGreaterThanOrEqual(filteredBytes.length)
+
+  await page.route(/\/rest\/v1\/rpc\/admin_orders/, (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"boom"}' }),
+  )
+  await page.getByRole('button', { name: 'Download all (.xlsx)' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
 })

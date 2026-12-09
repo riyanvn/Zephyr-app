@@ -48,6 +48,7 @@ export default function AdminLayout() {
   const [all, setAll] = useState<AdminOrder[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+  const [exporting, setExporting] = useState<'all' | 'filtered' | null>(null)
   const [needsGroupCount, setNeedsGroupCount] = useState(0)
 
   const refreshAlerts = useCallback(async () => {
@@ -134,6 +135,20 @@ export default function AdminLayout() {
       }),
     [all, filters, isList, includeAll],
   )
+
+  async function exportExcel(scope: 'all' | 'filtered') {
+    setExporting(scope)
+    setError(null)
+    try {
+      const target = scope === 'all' ? await fetchAdminOrders(null, null) : orders
+      const { downloadOrdersExcel } = await import('../../lib/exportOrders')
+      await downloadOrdersExcel(target, scope)
+    } catch (e) {
+      setError(friendlyError(e))
+    } finally {
+      setExporting(null)
+    }
+  }
 
   const activeCount = [
     filters.status && isList,
@@ -228,6 +243,25 @@ export default function AdminLayout() {
                   className="min-h-11 shrink-0 whitespace-nowrap rounded-xl border border-oat-border bg-white px-3 text-sm font-semibold text-ink active:bg-oat disabled:opacity-60"
                 >
                   {refreshing ? 'Refreshing...' : 'Refresh'}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={exporting !== null || all === null}
+                  onClick={() => void exportExcel('filtered')}
+                  className="min-h-11 rounded-xl border border-oat-border bg-white px-3 text-sm font-semibold text-ink active:bg-oat disabled:opacity-60"
+                >
+                  {exporting === 'filtered' ? 'Exporting filtered...' : 'Download filtered (.xlsx)'}
+                </button>
+                <button
+                  type="button"
+                  disabled={exporting !== null}
+                  onClick={() => void exportExcel('all')}
+                  className="min-h-11 rounded-xl border border-oat-border bg-white px-3 text-sm font-semibold text-ink active:bg-oat disabled:opacity-60"
+                >
+                  {exporting === 'all' ? 'Exporting all...' : 'Download all (.xlsx)'}
                 </button>
               </div>
 
