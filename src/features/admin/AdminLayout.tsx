@@ -44,7 +44,7 @@ export default function AdminLayout() {
   const ordersView = !/^\/admin\/(products|customers|groups)/.test(pathname)
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [panelOpen, setPanelOpen] = useState(false)
-  const [includeAll, setIncludeAll] = useState(false)
+  const [pendingOnly, setPendingOnly] = useState(false)
   const [all, setAll] = useState<AdminOrder[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -126,14 +126,14 @@ export default function AdminLayout() {
   const orders = useMemo(
     () =>
       filterOrders(all ?? [], {
-        statuses: isList ? (filters.status ? [filters.status] : undefined) : includeAll ? undefined : ['pending'],
+        statuses: isList ? (filters.status ? [filters.status] : undefined) : pendingOnly ? ['pending'] : undefined,
         paid: filters.paid === '' ? undefined : filters.paid === 'yes',
         refundDue: isList && filters.refundDue,
         groupId: filters.groupId ? Number(filters.groupId) : undefined,
         customerId: filters.customerId,
         search: filters.search,
       }),
-    [all, filters, isList, includeAll],
+    [all, filters, isList, pendingOnly],
   )
 
   async function exportExcel(scope: 'all' | 'filtered') {
@@ -350,11 +350,11 @@ export default function AdminLayout() {
                 <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
                   <input
                     type="checkbox"
-                    checked={includeAll}
-                    onChange={(e) => setIncludeAll(e.target.checked)}
+                    checked={pendingOnly}
+                    onChange={(e) => setPendingOnly(e.target.checked)}
                     className="size-5"
                   />
-                  Include fulfilled and cancelled
+                  Pending only
                 </label>
               )}
               <ErrorNote message={error} />

@@ -213,19 +213,33 @@ test('filters: status, paid, refund due, group, customer, phone search, date ran
   await expect(page.getByTestId('admin-order')).toHaveCount(2)
 })
 
-test('by group: pending only by default, toggle shows all, group totals', async ({ page }) => {
+test('by group and by product show pending and fulfilled orders by default, across products and groups', async ({
+  page,
+}) => {
   const tag = `G${rand()}`
   const gA = await newGroup(`Alpha ${tag}`)
   const gB = await newGroup(`Beta ${tag}`)
-  const product = await newProduct(`Jam ${tag}`, 50)
-  await listInGroup(gA, product, 10000)
-  await listInGroup(gB, product, 10000)
+  const jam = await newProduct(`Jam ${tag}`, 50)
+  const ghee = await newProduct(`Ghee ${tag}`, 50)
+  for (const g of [gA, gB]) {
+    await listInGroup(g, jam, 10000)
+    await listInGroup(g, ghee, 50000)
+  }
 
   const a = await newCustomer(tag, 'Asha', gA)
   const b = await newCustomer(tag, 'Bala', gB)
-  const oa = await order(a, gA, product, 1)
-  const ob1 = await order(b, gB, product, 1)
-  const ob2 = await order(b, gB, product, 2)
+  const oa = await order(a, gA, jam, 1)
+  const ob1 = await order(b, gB, jam, 1)
+  const both = await b.client.rpc('place_order', {
+    p_group_id: gB,
+    p_items: [
+      { product_id: jam, quantity: 2 },
+      { product_id: ghee, quantity: 1 },
+    ],
+  })
+  if (both.error) throw both.error
+  const ob2 = Number(both.data)
+  await admin.rpc('admin_set_status', { p_order_id: oa, p_status: 'fulfilled' })
   await admin.rpc('admin_set_status', { p_order_id: ob2, p_status: 'fulfilled' })
 
   await adminLogIn(page)
@@ -233,22 +247,30 @@ test('by group: pending only by default, toggle shows all, group totals', async 
   await expect(page).toHaveURL('/admin/by-group')
   await search(page, tag)
 
+  await expect(page.getByLabel('Pending only')).not.toBeChecked()
   const groups = page.getByTestId('order-group')
   await expect(groups).toHaveCount(2)
   await expect(groups.nth(0)).toContainText(`Alpha ${tag}`)
-  await expect(groups.nth(1)).toContainText(`Beta ${tag}`)
   await expect(groups.nth(0)).toContainText(`#${oa}`)
+  await expect(groups.nth(1)).toContainText(`Beta ${tag}`)
   await expect(groups.nth(1)).toContainText(`#${ob1}`)
-  await expect(groups.nth(1)).not.toContainText(`#${ob2}`)
-  await expect(groups.nth(1).getByLabel(`Total for Beta ${tag}`)).toHaveText('₹100.00')
-
-  await page.getByLabel('Include fulfilled and cancelled').check()
   await expect(groups.nth(1)).toContainText(`#${ob2}`)
-  await expect(groups.nth(1).getByLabel(`Total for Beta ${tag}`)).toHaveText('₹300.00')
+  await expect(groups.nth(1).getByLabel(`Total for Beta ${tag}`)).toHaveText('₹800.00')
 
   await page.getByRole('link', { name: 'By product' }).click()
-  await expect(page.getByLabel('Include fulfilled and cancelled')).toBeChecked()
+  await expect(page.getByTestId('product-row')).toHaveCount(2)
+  await expect(page.getByLabel(`Total quantity of Jam ${tag}`)).toHaveText('4')
+  await expect(page.getByLabel(`Total quantity of Ghee ${tag}`)).toHaveText('1')
+
+  await page.getByLabel('Pending only').check()
+  await expect(page.getByTestId('product-row')).toHaveCount(1)
+  await expect(page.getByLabel(`Total quantity of Jam ${tag}`)).toHaveText('1')
+
+  await page.getByRole('link', { name: 'By group' }).click()
+  await expect(page.getByLabel('Pending only')).toBeChecked()
   await expect(page.getByLabel('Search name or phone')).toHaveValue(tag)
+  await expect(groups).toHaveCount(1)
+  await expect(groups.nth(0).getByLabel(`Total for Beta ${tag}`)).toHaveText('₹100.00')
 })
 
 test('by product: total quantity, per-group breakdown, buyers with prices, and group filter', async ({
@@ -327,7 +349,6 @@ test('cancelled orders are not counted in group totals or product quantities', a
   await adminLogIn(page)
   await page.getByRole('link', { name: 'By group' }).click()
   await search(page, tag)
-  await page.getByLabel('Include fulfilled and cancelled').check()
   const group = page.getByTestId('order-group')
   await expect(group).toContainText(`#${oc}`)
   await expect(group.getByLabel(`Total for Block ${tag}`)).toHaveText('₹100.00')
@@ -366,7 +387,6 @@ test('admin order views pass axe and fit 390px phone with no overflow', async ({
   await page.getByRole('button', { name: /^Filters/ }).click()
 
   await page.getByRole('link', { name: 'By group' }).click()
-  await page.getByLabel('Include fulfilled and cancelled').check()
   await expect(page.getByTestId('order-group')).toHaveCount(2)
   await expectNoOverflow(page)
   await expectAccessible(page)

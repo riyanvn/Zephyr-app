@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { AdminOrder } from '../../lib/grouping'
 
 export type AdminData = {
-  /** Orders after the shared filters; the By views also show pending only unless includeAll. */
+  /** Orders after the shared filters; the By views can also be narrowed to pending only. */
   orders: AdminOrder[]
   /** Reload from the server, keeping the current list and filters on screen. */
   reload: () => Promise<void>
