@@ -90,7 +90,21 @@ describe('admin_set_order_item_quantity', () => {
     expect(await order(id)).toMatchObject({ total_paise: 3996 + 8000 })
   })
 
-  it.each([0, -1, 1.0005, 1e12])('refuses the quantity %d', async (q) => {
+  it('takes an item that ran out down to 0, refunding it, without touching stock', async () => {
+    await call('admin_set_paid', [id, true])
+    await setQuantity(id, lime, 0)
+    const o = await order(id)
+    expect(o).toMatchObject({ total_paise: 24000, refund_due: true, refund_amount_paise: 8000 })
+    expect(o.items.find((i) => i.product_id === lime)!.quantity).toBe(0)
+    expect(o.events.at(-1)).toMatchObject({ from_value: '1', to_value: '0', note: 'Lime pickle' })
+    expect(await stocks()).toEqual([18, 0])
+
+    // There was none to give back, so cancelling returns only the other line.
+    await call('admin_set_status', [id, 'cancelled'])
+    expect(await stocks()).toEqual([20, 0])
+  })
+
+  it.each([-1, 1.0005, 1e12])('refuses the quantity %d', async (q) => {
     await expect(setQuantity(id, mango, q)).rejects.toMatchObject(p0001('invalid_quantity'))
     expect(await order(id)).toMatchObject({ total_paise: 32000 })
   })

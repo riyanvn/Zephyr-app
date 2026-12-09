@@ -29,6 +29,12 @@ alter table public.order_items add column reserved_quantity numeric(12, 3);
 update public.order_items set reserved_quantity = quantity;
 alter table public.order_items alter column reserved_quantity set not null;
 
+-- An admin may take a line down to 0 when the item has run out. place_order
+-- still refuses 0 from customers.
+alter table public.order_items
+  drop constraint order_items_quantity_check,
+  add constraint order_items_quantity_check check (quantity >= 0);
+
 create function public.set_reserved_quantity() returns trigger
 language plpgsql
 set search_path = ''
@@ -416,7 +422,7 @@ begin
   if not public.is_admin() then
     raise exception using errcode = 'P0001', message = 'not_admin';
   end if;
-  if p_quantity is null or p_quantity <= 0 or p_quantity > 999999
+  if p_quantity is null or p_quantity < 0 or p_quantity > 999999
      or p_quantity <> round(p_quantity, 3) then
     raise exception using errcode = 'P0001', message = 'invalid_quantity';
   end if;

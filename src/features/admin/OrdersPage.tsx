@@ -39,8 +39,8 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
   function saveQuantity(e: FormEvent, itemId: number, text: string) {
     e.preventDefault()
     const quantity = parseQuantity(text)
-    if (!quantity) {
-      setError('Enter a quantity above 0, with up to 3 decimals')
+    if (quantity === null) {
+      setError('Enter a quantity of 0 or more, with up to 3 decimals')
       return
     }
     void change(
@@ -198,7 +198,9 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
               Save
             </button>
           </form>
-          {cancelled && <p className="text-sm text-stone-600">Reopen the order to change quantities.</p>}
+          <p className="text-sm text-stone-600">
+            {cancelled ? 'Reopen the order to change quantities.' : 'Set an item to 0 if there is none to deliver.'}
+          </p>
           {o.items.map((it) => {
             const text = drafts[it.id] ?? String(it.quantity)
             const unit = it.unit === 'numbers' ? '' : ` (${it.unit})`
