@@ -217,3 +217,15 @@
 - **Worth knowing:**
   - Existing products become "numbers" in steps of 1 until edited.
   - Username logins all reach Supabase Auth from the function's address, so they likely share one rate limit; mobile-number login is not affected.
+
+## 2026-12-10 — Zypher v3 deployed to live
+
+- **Fix first:** an admin can now set an order line to `0` (item ran out). The line stays on the order at ₹0, the total drops, a paid order shows a refund due, and stock is not changed.
+- **Tests run (sequentially):** unit 101, database 318, emulator 38, browser 42, `build` and `lint`: all passed.
+- **Backup:** copies of the data tables as they were before the change are in schema `backup_before_v3` of the live database (row level security on, no `anon`/`authenticated` access). Drop it only when the owner says so.
+- **Applied:** `0007`, `0008`, `0009`. Live functions, columns and constraints match the tested local database.
+- **Deployed:** Edge Function `login` (JWT verification off). `admin-users` unchanged.
+- **Checked on live:** existing accounts have usernames; the three orders keep their status, totals, lines and payments, and have history entries; stock unchanged; `login` answers an unknown username with 401.
+- **Security advisors:** only expected notices (the backup tables have no policies; the app's `security definer` functions are callable by design and check roles inside). Leaked-password protection is off in Auth settings, as before.
+- **Pushed and live:** `build/order-app` is on GitHub (`1fec457`); the Cloudflare Pages site serves the new build (Zypher login and sign-up pages checked, no console errors). A browser that had the old site open shows it once more until the offline cache updates.
+- **Not checked on live:** signing in with a real account and placing or editing an order (no real passwords were used).
