@@ -482,7 +482,7 @@ test('excel export: Download filtered and Download all produce valid .xlsx files
   expect(filteredDownload.suggestedFilename()).toMatch(/^zypher-orders-filtered-\d{4}-\d{2}-\d{2}\.xlsx$/)
   const filteredBytes = fs.readFileSync(await filteredDownload.path())
   expect(filteredBytes.subarray(0, 2).toString('utf8')).toBe('PK')
-  expect(filteredBytes.toString('latin1')).toContain('xl/worksheets/sheet2.xml')
+  expect(filteredBytes.toString('latin1')).toContain('xl/worksheets/sheet3.xml')
 
   const allPromise = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download all (.xlsx)' }).click()
@@ -490,7 +490,7 @@ test('excel export: Download filtered and Download all produce valid .xlsx files
   expect(allDownload.suggestedFilename()).toMatch(/^zypher-orders-all-\d{4}-\d{2}-\d{2}\.xlsx$/)
   const allBytes = fs.readFileSync(await allDownload.path())
   expect(allBytes.subarray(0, 2).toString('utf8')).toBe('PK')
-  expect(allBytes.toString('latin1')).toContain('xl/worksheets/sheet2.xml')
+  expect(allBytes.toString('latin1')).toContain('xl/worksheets/sheet3.xml')
   expect(allBytes.length).toBeGreaterThanOrEqual(filteredBytes.length)
 
   await page.route(/\/rest\/v1\/rpc\/admin_orders/, (route) =>
