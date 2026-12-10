@@ -274,5 +274,6 @@
 - **Database:** new `0011_confirm_and_delete_orders.sql`: `orders.confirmed_at`, `admin_confirm_order`, `admin_delete_order`, table `deleted_orders` (copy of each deleted order; row level security on, no `anon`/`authenticated` access), and `confirmed_at` in `admin_orders` and `my_orders`.
 - **Deploy order:** apply `0011` to the live database **before** pushing; the new screens need it.
 - **Tests run (sequentially):** unit 111, database 333, emulator 38, browser 49, `tsc -b` and `lint`: all passed.
-- **Not yet done:** deployment.
+- **Deployed 2026-12-10:** `0011` applied to the live database (orders, lines, payments and stock compared identical before and after; new table and functions closed to signed-out users); pushed through `59c1bb0`, including the quick filters and speed changes above; the live site serves the new build.
+- **Not checked on live:** the signed-in screens (no real passwords were used).
 
