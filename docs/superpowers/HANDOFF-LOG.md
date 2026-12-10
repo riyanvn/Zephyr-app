@@ -251,4 +251,7 @@
   - Cancelled orders are hidden by default in every order list (admin views, a customer's history, and the customer's own **Your orders**). **Show cancelled orders** lists them under their own heading. Admin screens flag a hidden cancelled order that still needs a refund. **Download filtered** follows the screen; **Download all** still includes everything.
 - **Database:** no schema change.
 - **Tests run (sequentially):** unit 105, database 324, emulator 38, browser 47, `build` and `lint`: all passed.
-- **Not yet done:** deployment; a correctly spelled web address (needs a new Cloudflare Pages project or a custom domain).
+- **Deployed 2026-12-10:** pushed `d69cabf`; the live site at the existing address serves the new build.
+- **Data change on live (owner's request):** the three cancelled orders (ids 3, 4, 5; none paid) were deleted. Copies of their rows are in schema `backup_cancelled_2026_12_10` (row level security on, no `anon`/`authenticated` access). Drop it only when the owner says so. The other 11 orders and all products are unchanged (checksums compared before and after).
+- **Not checked on live:** the signed-in screens (no real passwords were used).
+- **Not yet done:** a correctly spelled web address (the owner will set up a new Cloudflare Pages project).
