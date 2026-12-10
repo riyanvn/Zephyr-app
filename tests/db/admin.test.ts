@@ -495,6 +495,7 @@ describe('admin_orders', () => {
     expect(Object.keys(rows[0]).sort()).toEqual(
       [
         'created_at',
+        'confirmed_at',
         'customer_id',
         'full_name',
         'username',

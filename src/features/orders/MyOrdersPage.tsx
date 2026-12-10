@@ -12,6 +12,7 @@ type MyOrder = {
   id: number
   group_name: string
   status: OrderStatus
+  confirmed_at: string | null
   total_paise: number
   created_at: string
   can_cancel: boolean
@@ -73,6 +74,12 @@ export default function MyOrdersPage() {
           {STATUS_LABEL[o.status]}
         </span>
       </div>
+      {o.status === 'pending' &&
+        (o.confirmed_at ? (
+          <p className="mt-2 rounded-xl bg-sage px-3 py-2 text-sm font-semibold text-forest">Order confirmed</p>
+        ) : (
+          <p className="mt-2 text-sm text-ink-muted">Waiting for confirmation</p>
+        ))}
       <ul className="mt-3 space-y-1.5 border-t border-oat-border pt-3 text-sm">
         {o.items.map((it, i) => (
           <li key={i} className="flex justify-between gap-3">

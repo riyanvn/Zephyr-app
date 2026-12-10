@@ -70,6 +70,9 @@ async function orderRpc(fn: string, args: Record<string, unknown>): Promise<void
   if (error) throw error
 }
 
+export const confirmOrder = (orderId: number) => orderRpc('admin_confirm_order', { p_order_id: orderId })
+/** Removes the order for good; the database keeps a private copy. */
+export const deleteOrder = (orderId: number) => orderRpc('admin_delete_order', { p_order_id: orderId })
 export const setOrderStatus = (orderId: number, status: OrderStatus, at?: string) =>
   orderRpc('admin_set_status', { p_order_id: orderId, p_status: status, p_at: at })
 export const setOrderPaid = (orderId: number, paid: boolean, at?: string) =>

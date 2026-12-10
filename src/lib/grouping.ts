@@ -6,6 +6,8 @@ export type AdminOrder = {
   id: number
   created_at: string
   status: OrderStatus
+  /** When the admin confirmed the order; null until then. */
+  confirmed_at: string | null
   total_paise: number
   paid: boolean
   refunded: boolean

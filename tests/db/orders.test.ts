@@ -446,7 +446,7 @@ describe('what residents can see and do', () => {
     const rows = await myOrders(SEED.arjun)
     expect(rows).toHaveLength(1)
     expect(Object.keys(rows[0]).sort()).toEqual(
-      ['can_cancel', 'created_at', 'group_name', 'id', 'items', 'status', 'total_paise'].sort(),
+      ['can_cancel', 'confirmed_at', 'created_at', 'group_name', 'id', 'items', 'status', 'total_paise'].sort(),
     )
     expect(rows[0]).toMatchObject({
       id: arjunOrder,

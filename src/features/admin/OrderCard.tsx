@@ -3,10 +3,10 @@ import { ErrorNote } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
 import { formatIST, formatISTDay, formatQuantity, formatRupees, istDay, linePaise, parseQuantity } from '../../lib/format'
 import type { AdminOrder, OrderStatus } from '../../lib/grouping'
-import { setItemQuantity, setOrderCreatedAt, setOrderDate, setOrderPaid, setOrderRefunded, setOrderStatus } from './adminApi'
+import { confirmOrder, deleteOrder, setItemQuantity, setOrderCreatedAt, setOrderDate, setOrderPaid, setOrderRefunded, setOrderStatus } from './adminApi'
 import { useAdminReload } from './adminContext'
 import DateDialog from './DateDialog'
-import { buttonClass, inputClass } from './fields'
+import { buttonClass, inputClass, primaryClass } from './fields'
 import OrderDates, { type DateChange } from './OrderDates'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 
@@ -18,6 +18,7 @@ export default memo(function OrderCard({ order: o }: { order: AdminOrder }) {
   const [drafts, setDrafts] = useState<Record<number, string>>({})
   /** An action waiting for its date, with the day it was asked on. */
   const [asking, setAsking] = useState<{ word: string; today: string; run: (at?: string) => Promise<void> } | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const cancelled = o.status === 'cancelled'
   const toCollect = o.paid && !cancelled ? o.total_paise - (o.paid_paise - o.refunded_paise) : 0
 
@@ -93,6 +94,9 @@ export default memo(function OrderCard({ order: o }: { order: AdminOrder }) {
           {STATUS_LABEL[o.status]} on {formatISTDay(o.status_changed_at)}
         </p>
       )}
+      {o.confirmed_at && (
+        <p className="text-sm font-semibold text-forest">Confirmed on {formatISTDay(o.confirmed_at)}</p>
+      )}
       <p className="mt-1 text-sm font-medium">
         {o.group_name} · {o.full_name} <span className="font-normal text-stone-600">({o.phone})</span>
       </p>
@@ -116,6 +120,17 @@ export default memo(function OrderCard({ order: o }: { order: AdminOrder }) {
       )}
       {toCollect > 0 && (
         <p className="text-right text-sm font-medium">Balance to collect: {formatRupees(toCollect)}</p>
+      )}
+
+      {o.status === 'pending' && !o.confirmed_at && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void change(() => confirmOrder(o.id))}
+          className={`${primaryClass} mt-3 w-full`}
+        >
+          Confirm order
+        </button>
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -207,6 +222,44 @@ export default memo(function OrderCard({ order: o }: { order: AdminOrder }) {
           })}
         </div>
       </details>
+      <div className="border-t border-stone-200 pt-1">
+        {deleting ? (
+          <div className="mt-2 space-y-2 rounded-xl bg-red-50 p-3">
+            <p className="text-sm font-medium text-ink">
+              Delete order #{o.id}? This cannot be undone.
+              {o.status === 'pending' && ' Its items go back into stock.'}
+              {(o.paid || o.refund_due) && ' It has a payment recorded, which will leave your totals.'}
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void change(() => deleteOrder(o.id))}
+                className="min-h-11 flex-1 rounded-xl bg-red-700 px-3 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                Yes, delete order
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setDeleting(false)}
+                className="min-h-11 flex-1 rounded-xl border border-oat-border bg-white px-3 text-sm font-semibold text-ink active:bg-oat"
+              >
+                Keep order
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setDeleting(true)}
+            className="min-h-11 text-sm font-semibold text-red-800 disabled:opacity-60"
+          >
+            Delete order
+          </button>
+        )}
+      </div>
       {error && (
         <div className="mt-2">
           <ErrorNote message={error} />

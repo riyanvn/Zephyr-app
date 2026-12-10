@@ -559,6 +559,58 @@ test('quick filters: a month, unpaid only, and totals for what is shown', async 
   await page.screenshot({ path: 'test-results/screens/admin-quick-filters-390.png', fullPage: true })
 })
 
+test('confirm an order so the customer sees it, and delete an order', async ({ page, browser }) => {
+  const tag = `C${rand()}`
+  const group = await newGroup(`Moor ${tag}`)
+  const name = `Dal ${tag}`
+  const product = await newProduct(name, 50)
+  await listInGroup(group, product, 10000)
+  const customer = await newCustomer(tag, 'Cara', group)
+  const o = await order(customer, group, product, 2)
+
+  const context = await browser.newContext()
+  const mine = await context.newPage()
+  await mine.goto('/login')
+  await mine.getByLabel('Username or mobile number').fill(customer.phone)
+  await mine.getByLabel('Password').fill(PASSWORD)
+  await mine.getByRole('button', { name: 'Log in' }).click()
+  await expect(mine).toHaveURL('/')
+  await mine.goto('/orders')
+  await expect(mine.getByTestId('order')).toContainText('Waiting for confirmation')
+
+  await adminLogIn(page)
+  await search(page, tag)
+  const card = adminOrder(page, o)
+  await card.getByRole('button', { name: 'Confirm order' }).click()
+  await expect(card).toContainText('Confirmed on')
+  await expect(card.getByRole('button', { name: 'Confirm order' })).toHaveCount(0)
+  // Confirming locks nothing.
+  await expect(card.getByLabel(`Status of order ${o}`)).toHaveValue('pending')
+  await card.getByText('Edit quantities', { exact: true }).click()
+  await card.getByRole('textbox', { name: `Quantity of ${name}` }).fill('3')
+  await card.getByRole('button', { name: `Save quantity of ${name}` }).click()
+  await expect(card).toContainText('₹300.00')
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+
+  await mine.reload()
+  await expect(mine.getByTestId('order')).toContainText('Order confirmed')
+  await expect(mine.getByRole('button', { name: 'Cancel order' })).toBeVisible()
+  await expectAccessible(mine)
+
+  await card.getByRole('button', { name: 'Delete order' }).click()
+  await card.getByRole('button', { name: 'Keep order' }).click()
+  await expect(card).toBeVisible()
+  await card.getByRole('button', { name: 'Delete order' }).click()
+  await expect(card).toContainText('cannot be undone')
+  await page.screenshot({ path: 'test-results/screens/admin-delete-390.png', fullPage: true })
+  await card.getByRole('button', { name: 'Yes, delete order' }).click()
+  await expect(card).toHaveCount(0)
+  await mine.reload()
+  await expect(mine.getByText('You have not placed any orders yet.')).toBeVisible()
+  await context.close()
+})
+
 test('admin order views pass axe and fit 390px phone with no overflow', async ({ page }) => {
   const tag = `M${rand()}`
   const gA = await newGroup(`Area ${tag}`)

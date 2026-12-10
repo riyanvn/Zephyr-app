@@ -33,6 +33,7 @@ function order({ items = [], ...p }: Partial<Omit<AdminOrder, 'items'>> & { item
     events: [],
     created_at: '2026-12-08T10:00:00Z',
     status: 'pending',
+    confirmed_at: null,
     total_paise: 0,
     paid: false,
     refunded: false,
