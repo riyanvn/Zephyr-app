@@ -603,6 +603,7 @@ test('confirm an order so the customer sees it, and delete an order', async ({ p
   await expect(card).toBeVisible()
   await card.getByRole('button', { name: 'Delete order' }).click()
   await expect(card).toContainText('cannot be undone')
+  await expect(card).toContainText('Stock is not changed')
   await page.screenshot({ path: 'test-results/screens/admin-delete-390.png', fullPage: true })
   await card.getByRole('button', { name: 'Yes, delete order' }).click()
   await expect(card).toHaveCount(0)
@@ -775,6 +776,8 @@ test('order dates: asked for when something happens, then shown and editable', a
   await expect(field('Paid on')).toHaveValue('2026-01-20')
 
   await setStatus(page, o, 'cancelled', '2026-01-25')
+  // The card moves to the cancelled section and comes back with its expanders closed.
+  await expect(cancelledRegion(page)).toContainText(`Order #${o}`)
   await card.getByText('Order dates', { exact: true }).click()
   await card.getByLabel(`Refunded, order ${o}`).click()
   await confirmDate(page, '2026-01-26')

@@ -227,7 +227,7 @@ export default memo(function OrderCard({ order: o }: { order: AdminOrder }) {
           <div className="mt-2 space-y-2 rounded-xl bg-red-50 p-3">
             <p className="text-sm font-medium text-ink">
               Delete order #{o.id}? This cannot be undone.
-              {o.status === 'pending' && ' Its items go back into stock.'}
+              {o.status === 'pending' && ' Stock is not changed; cancel it instead to put its items back on sale.'}
               {(o.paid || o.refund_due) && ' It has a payment recorded, which will leave your totals.'}
             </p>
             <div className="flex gap-2">

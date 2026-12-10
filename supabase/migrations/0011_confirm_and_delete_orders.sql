@@ -42,14 +42,12 @@ create function public.admin_delete_order(p_order_id bigint) returns void
 language plpgsql security definer
 set search_path = ''
 as $$
-declare
-  v_status text;
 begin
   if not public.is_admin() then
     raise exception using errcode = 'P0001', message = 'not_admin';
   end if;
-  -- Same lock order as the other order functions: order, payment row, products.
-  select o.status into v_status from public.orders o where o.id = p_order_id for update;
+  -- Same lock order as the other order functions: order, then payment row.
+  perform 1 from public.orders o where o.id = p_order_id for update;
   if not found then
     raise exception using errcode = 'P0001', message = 'order_not_found';
   end if;
@@ -66,25 +64,8 @@ begin
     from public.orders o
    where o.id = p_order_id;
 
-  -- Only a pending order still holds stock: a fulfilled one was delivered, and
-  -- cancelling already gave its stock back.
-  if v_status = 'pending' then
-    perform 1 from public.products p
-     where p.id in (select i.product_id from public.order_items i where i.order_id = p_order_id)
-     order by p.id
-       for update;
-
-    update public.products p
-       set stock = p.stock + i.quantity
-      from (
-        select oi.product_id, sum(least(oi.quantity, oi.reserved_quantity)) as quantity
-          from public.order_items oi
-         where oi.order_id = p_order_id
-         group by oi.product_id
-      ) i
-     where p.id = i.product_id;
-  end if;
-
+  -- Product stock is deliberately left as it is (the owner's rule). To put an
+  -- order's items back on sale, cancel it before deleting it.
   delete from public.orders where id = p_order_id;
 end
 $$;

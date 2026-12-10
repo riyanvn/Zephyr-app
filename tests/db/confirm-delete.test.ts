@@ -93,12 +93,12 @@ describe('admin_confirm_order', () => {
 })
 
 describe('admin_delete_order', () => {
-  it('removes a pending order with its lines and history, and gives its stock back', async () => {
+  it('removes a pending order with its lines and history, and leaves stock alone', async () => {
     await call('admin_delete_order', [id])
     expect(await adminOrders()).toEqual([])
     expect(await myOrders()).toEqual([])
     for (const t of ['order_items', 'order_admin', 'order_events']) expect(await count(t)).toBe(0)
-    expect(await stocks()).toEqual([20, 1])
+    expect(await stocks()).toEqual([18, 0])
   })
 
   it('keeps stock as it is for a fulfilled order', async () => {

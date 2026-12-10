@@ -270,7 +270,7 @@
 
 - **What changed:**
   - **Confirm order** on pending orders (admin). The customer's **Your orders** shows **Waiting for confirmation**, then **Order confirmed**. Confirming locks nothing and cannot be undone from the app.
-  - **Delete order** (admin), with a second tap to confirm. A pending order's reserved stock is returned (as on cancel); fulfilled and cancelled orders leave stock as it is.
+  - **Delete order** (admin), with a second tap to confirm. Deleting never changes product stock (owner's decision); cancel first to return a pending order's items.
 - **Database:** new `0011_confirm_and_delete_orders.sql`: `orders.confirmed_at`, `admin_confirm_order`, `admin_delete_order`, table `deleted_orders` (copy of each deleted order; row level security on, no `anon`/`authenticated` access), and `confirmed_at` in `admin_orders` and `my_orders`.
 - **Deploy order:** apply `0011` to the live database **before** pushing; the new screens need it.
 - **Tests run (sequentially):** unit 111, database 333, emulator 38, browser 49, `tsc -b` and `lint`: all passed.
