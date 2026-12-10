@@ -51,7 +51,9 @@ test('service worker is served and has no runtime caching of API calls', async (
 
 test('bird logo is the brand mark and the favicon, and the old spelling is gone', async ({ page, request }) => {
   await page.goto('/login')
-  const mark = page.locator('img[src="/logo.png"]').first()
+  // The log in page shows the large bird; signed-in pages use the small mark.
+  const mark = page.getByRole('img', { name: 'Zypher' })
+  await expect(mark).toHaveAttribute('src', '/logo-large.webp')
   await expect(mark).toBeVisible()
   await expect(mark).not.toHaveJSProperty('naturalWidth', 0)
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.png')
@@ -59,6 +61,6 @@ test('bird logo is the brand mark and the favicon, and the old spelling is gone'
     const res = await request.get(path)
     expect(res.headers()['content-type'], path).toContain('image/png')
   }
-  await expect(page.getByText('Zypher').first()).toBeVisible()
+  await expect(page).toHaveTitle(/Zypher/)
   expect(await page.content()).not.toMatch(/zephyr/i)
 })

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AdminLayout from './features/admin/AdminLayout'
+import ByCustomerPage from './features/admin/ByCustomerPage'
 import ByGroupPage from './features/admin/ByGroupPage'
 import ByProductPage from './features/admin/ByProductPage'
 import CustomerDetailPage from './features/admin/CustomerDetailPage'
@@ -40,6 +41,7 @@ export default function App() {
           >
             <Route path="orders" element={<OrdersPage />} />
             <Route path="by-group" element={<ByGroupPage />} />
+            <Route path="by-customer" element={<ByCustomerPage />} />
             <Route path="by-product" element={<ByProductPage />} />
             <Route path="products" element={<ProductsAdminPage />} />
             <Route path="customers" element={<CustomersPage />} />

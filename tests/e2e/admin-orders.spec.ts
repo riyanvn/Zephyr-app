@@ -91,6 +91,19 @@ const filter = (page: Page, label: string) =>
 const adminOrder = (page: Page, id: number) =>
   page.getByTestId('admin-order').filter({ hasText: new RegExp(`Order #${id}(?!\\d)`) })
 
+/** Actions with a date of their own ask for it first; `day` replaces today. */
+async function confirmDate(page: Page, day?: string) {
+  const box = page.getByRole('dialog')
+  if (day) await box.getByLabel('Date', { exact: true }).fill(day)
+  await box.getByRole('button', { name: 'Confirm' }).click()
+  await expect(box).toHaveCount(0)
+}
+
+async function setStatus(page: Page, id: number, status: 'fulfilled' | 'cancelled', day?: string) {
+  await adminOrder(page, id).getByLabel(`Status of order ${id}`).selectOption(status)
+  await confirmDate(page, day)
+}
+
 test.beforeAll(async () => {
   admin = await clientFor('9000000001')
 })
@@ -128,9 +141,10 @@ test('orders list: group, phone, Fulfilled status, paid and refund flow', async 
   const ids = await page.getByTestId('admin-order').allTextContents()
   expect(ids[0]).toContain(`Order #${o2}`)
 
-  await row1.getByLabel(`Status of order ${o1}`).selectOption('fulfilled')
+  await setStatus(page, o1, 'fulfilled')
   await expect(row1).toContainText('Fulfilled')
   await row1.getByLabel(`Paid, order ${o1}`).click()
+  await confirmDate(page)
   await expect(row1.getByLabel(`Paid, order ${o1}`)).toBeChecked()
 
   await page.reload()
@@ -140,14 +154,15 @@ test('orders list: group, phone, Fulfilled status, paid and refund flow', async 
   await expect(adminOrder(page, o2).getByLabel(`Paid, order ${o2}`)).not.toBeChecked()
 
   await expect(adminOrder(page, o1).getByLabel(`Refunded, order ${o1}`)).toHaveCount(0)
-  await adminOrder(page, o1).getByLabel(`Status of order ${o1}`).selectOption('cancelled')
+  await setStatus(page, o1, 'cancelled')
   await expect(adminOrder(page, o1)).toContainText('Refund due')
   await expect(adminOrder(page, o2)).not.toContainText('Refund due')
   await adminOrder(page, o1).getByLabel(`Refunded, order ${o1}`).click()
+  await confirmDate(page)
   await expect(adminOrder(page, o1)).not.toContainText('Refund due')
   await expect(adminOrder(page, o1).getByLabel(`Refunded, order ${o1}`)).toBeChecked()
 
-  await adminOrder(page, o2).getByLabel(`Status of order ${o2}`).selectOption('cancelled')
+  await setStatus(page, o2, 'cancelled')
   await expect(adminOrder(page, o2).getByLabel(`Status of order ${o2}`)).toHaveValue('cancelled')
   await expect(adminOrder(page, o2).getByLabel(`Refunded, order ${o2}`)).toHaveCount(0)
 })
@@ -262,6 +277,30 @@ test('by group and by product show pending and fulfilled orders by default, acro
   await expect(page.getByLabel(`Total quantity of Jam ${tag}`)).toHaveText('4')
   await expect(page.getByLabel(`Total quantity of Ghee ${tag}`)).toHaveText('1')
 
+  await expect(page.getByLabel(`Total price of Jam ${tag}`)).toHaveText('₹400.00')
+  await expect(page.getByLabel(`Total price of Ghee ${tag}`)).toHaveText('₹500.00')
+  await expect(page.getByLabel('Total for all products')).toHaveText('₹900.00')
+
+  await page.getByRole('link', { name: 'By customer' }).click()
+  await expect(page).toHaveURL('/admin/by-customer')
+  const customers = page.getByTestId('customer-group')
+  await expect(customers).toHaveCount(2)
+  await expect(customers.nth(0)).toContainText(`Asha ${tag}`)
+  await expect(customers.nth(0)).toContainText(`@u${a.phone}`)
+  await expect(customers.nth(0)).toContainText(`#${oa} · Alpha ${tag}`)
+  await expect(customers.nth(0).getByLabel(`Total for Asha ${tag}`)).toHaveText('₹100.00')
+  await expect(customers.nth(1)).toContainText(`#${ob1}`)
+  await expect(customers.nth(1)).toContainText(`#${ob2}`)
+  await expect(customers.nth(1).getByLabel(`Total for Bala ${tag}`)).toHaveText('₹800.00')
+
+  // The Customer filter narrows this view to that customer.
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  await filter(page, 'Customer').selectOption({ label: `Bala ${tag}` })
+  await expect(customers).toHaveCount(1)
+  await filter(page, 'Customer').selectOption('')
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  await page.getByRole('link', { name: 'By product' }).click()
+
   await page.getByLabel('Pending only').check()
   await expect(page.getByTestId('product-row')).toHaveCount(1)
   await expect(page.getByLabel(`Total quantity of Jam ${tag}`)).toHaveText('1')
@@ -326,7 +365,7 @@ test('moving a cancelled order back when stock is short shows the error and keep
 
   await adminLogIn(page)
   await search(page, tag)
-  await adminOrder(page, o).getByLabel(`Status of order ${o}`).selectOption('cancelled')
+  await setStatus(page, o, 'cancelled')
   await expect(adminOrder(page, o).getByLabel(`Status of order ${o}`)).toHaveValue('cancelled')
   await admin.from('products').update({ stock: 1 }).eq('id', product)
 
@@ -392,6 +431,12 @@ test('admin order views pass axe and fit 390px phone with no overflow', async ({
   await expectAccessible(page)
   await shot('admin-by-group')
 
+  await page.getByRole('link', { name: 'By customer' }).click()
+  await expect(page.getByTestId('customer-group')).toHaveCount(2)
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+  await shot('admin-by-customer')
+
   await page.getByRole('link', { name: 'By product' }).click()
   const row = page.getByTestId('product-row')
   await row.getByText(`Extra Long Product Name For Wrapping ${tag}`).click()
@@ -401,7 +446,7 @@ test('admin order views pass axe and fit 390px phone with no overflow', async ({
   await shot('admin-by-product')
 })
 
-test('edit quantities and dates: refunds follow the money and stock is untouched', async ({ page }) => {
+test('edit quantities: refunds follow the money and stock is untouched', async ({ page }) => {
   const tag = `Q${rand()}`
   const group = await newGroup(`Hill ${tag}`)
   const name = `Rice ${tag}`
@@ -419,7 +464,7 @@ test('edit quantities and dates: refunds follow the money and stock is untouched
   await search(page, tag)
   const card = adminOrder(page, o)
   await expect(card).toContainText(`@u${customer.phone}`)
-  await card.getByText('Edit quantities and dates').click()
+  await card.getByText('Edit quantities', { exact: true }).click()
 
   const quantity = card.getByRole('textbox', { name: `Quantity of ${name}` })
   const saveQuantity = card.getByRole('button', { name: `Save quantity of ${name}` })
@@ -439,32 +484,98 @@ test('edit quantities and dates: refunds follow the money and stock is untouched
   expect(await stockNow()).toBe(47)
 
   await card.getByLabel(`Refunded, order ${o}`).click()
+  await confirmDate(page)
   await expect(card).toContainText('Refunded so far: ₹150.00')
   await expect(card).not.toContainText('Refund due')
-
-  await card.getByLabel('Change date').fill('2026-01-15')
-  await card.getByLabel(`Status of order ${o}`).selectOption('fulfilled')
-  await expect(card).toContainText('Fulfilled on 15 Jan 2026')
-
-  await card.getByLabel('Order date', { exact: true }).fill('2026-01-10')
-  await card.getByRole('button', { name: 'Save order date' }).click()
-  await expect(card.getByTestId('order-date')).toContainText('10 Jan 2026')
 
   await expectNoOverflow(page)
   await expectAccessible(page)
   await page.screenshot({ path: 'test-results/screens/admin-order-edit-390.png', fullPage: true })
 
-  await page.reload()
-  await search(page, tag)
-  await expect(card).toContainText('Fulfilled on 15 Jan 2026')
-  await expect(card.getByTestId('order-date')).toContainText('10 Jan 2026')
-
-  await card.getByLabel(`Status of order ${o}`).selectOption('cancelled')
+  await setStatus(page, o, 'cancelled')
   await expect(card).toContainText('Refund due: ₹150.00')
-  await card.getByText('Edit quantities and dates').click()
   await expect(card.getByRole('textbox', { name: `Quantity of ${name}` })).toBeDisabled()
   await expect(card).toContainText('Reopen the order to change quantities.')
   expect(await stockNow()).toBe(48.5)
+})
+
+test('order dates: asked for when something happens, then shown and editable', async ({ page }) => {
+  const tag = `D${rand()}`
+  const group = await newGroup(`Vale ${tag}`)
+  const product = await newProduct(`Dal ${tag}`, 50)
+  await listInGroup(group, product, 10000)
+  const customer = await newCustomer(tag, 'Asha', group)
+  const o = await order(customer, group, product, 2)
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+
+  await adminLogIn(page)
+  await search(page, tag)
+  const card = adminOrder(page, o)
+  const field = (label: string) => card.getByLabel(label, { exact: true })
+  const dialog = page.getByRole('dialog')
+  const status = card.getByLabel(`Status of order ${o}`)
+  const paid = card.getByLabel(`Paid, order ${o}`)
+
+  await card.getByText('Order dates', { exact: true }).click()
+  await expect(field('Order placed')).toHaveValue(today)
+  await expect(card).toContainText('Not fulfilled')
+  await expect(card).toContainText('Not paid')
+
+  // Going back changes nothing.
+  await status.selectOption('fulfilled')
+  await expect(dialog).toContainText(`Mark order #${o} as fulfilled`)
+  await expect(dialog.getByLabel('Date', { exact: true })).toHaveValue(today)
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+  await page.screenshot({ path: 'test-results/screens/admin-date-popup-390.png' })
+  await dialog.getByRole('button', { name: 'Go back' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(status).toHaveValue('pending')
+  await paid.click()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(paid).not.toBeChecked()
+
+  await setStatus(page, o, 'fulfilled', '2026-01-15')
+  await expect(card).toContainText('Fulfilled on 15 Jan 2026')
+  await paid.click()
+  await expect(dialog).toContainText(`Mark order #${o} as paid`)
+  await confirmDate(page)
+  await expect(paid).toBeChecked()
+  await expect(field('Paid on')).toHaveValue(today)
+  await expect(field('Fulfilled on')).toHaveValue('2026-01-15')
+
+  await field('Order placed').fill('2026-01-10')
+  await field('Paid on').fill('2026-01-20')
+  await card.getByRole('button', { name: 'Save dates' }).click()
+  await expect(card.getByTestId('order-date')).toContainText('10 Jan 2026')
+
+  await page.reload()
+  await search(page, tag)
+  await card.getByText('Order dates', { exact: true }).click()
+  await expect(field('Order placed')).toHaveValue('2026-01-10')
+  await expect(field('Fulfilled on')).toHaveValue('2026-01-15')
+  await expect(field('Paid on')).toHaveValue('2026-01-20')
+
+  await setStatus(page, o, 'cancelled', '2026-01-25')
+  await card.getByLabel(`Refunded, order ${o}`).click()
+  await confirmDate(page, '2026-01-26')
+  await expect(field('Cancelled on')).toHaveValue('2026-01-25')
+  await expect(field('Refunded on')).toHaveValue('2026-01-26')
+  await expect(field('Fulfilled on')).toHaveValue('2026-01-15')
+  await field('Cancelled on').fill('2026-01-24')
+  await card.getByRole('button', { name: 'Save dates' }).click()
+  // The status line gives the day only: a back-dated action has no real time.
+  await expect(card.getByTestId('status-date')).toHaveText('Cancelled on 24 Jan 2026')
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+  await page.screenshot({ path: 'test-results/screens/admin-order-dates-390.png', fullPage: true })
+
+  // Reopening has no date of its own, so nothing is asked.
+  await status.selectOption('pending')
+  await expect(status).toHaveValue('pending')
+  await expect(dialog).toHaveCount(0)
+  await expect(card).toContainText('Not cancelled')
 })
 
 test('excel export: Download filtered and Download all produce valid .xlsx files and handle fetch errors', async ({ page }) => {

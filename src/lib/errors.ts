@@ -28,6 +28,7 @@ const MESSAGES: Record<string, string> = {
   order_not_found: 'We could not find that order',
   order_cancelled: 'This order is cancelled. Reopen it to change quantities.',
   invalid_date: 'Choose a date',
+  date_not_applicable: 'That has not happened to this order yet',
 }
 
 function fromToken(token: string): string | null {

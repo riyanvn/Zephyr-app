@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   filterOrders,
+  groupByCustomer,
   groupByGroup,
   groupByProduct,
   istRangeToUtc,
@@ -121,6 +122,7 @@ describe('groupByProduct', () => {
         groupName: 'North',
         quantity: 2,
         unitPricePaise: 12000,
+        linePaise: 24000,
         orderId: 7,
         status: 'pending',
       },
@@ -130,6 +132,7 @@ describe('groupByProduct', () => {
         groupName: 'South',
         quantity: 3,
         unitPricePaise: 13000,
+        linePaise: 39000,
         orderId: 8,
         status: 'fulfilled',
       },
@@ -203,5 +206,39 @@ describe('istRangeToUtc', () => {
   it('leaves open ends null', () => {
     expect(istRangeToUtc('', '')).toEqual({ from: null, to: null })
     expect(istRangeToUtc('2026-12-31', '')).toEqual({ from: '2026-12-30T18:30:00.000Z', to: null })
+  })
+})
+
+describe('groupByCustomer', () => {
+  it('sorts customers by name, keeps namesakes apart, and leaves cancelled orders out of totals', () => {
+    const groups = groupByCustomer([
+      order({ customer_id: 'z', full_name: 'Zoya', username: 'zoya', total_paise: 5000 }),
+      order({ customer_id: 'a', full_name: 'Asha', username: 'asha', total_paise: 1000 }),
+      order({ customer_id: 'a', full_name: 'Asha', username: 'asha', total_paise: 700, status: 'cancelled' }),
+      order({ customer_id: 'a2', full_name: 'Asha', username: 'asha2', total_paise: 300 }),
+    ])
+    expect(groups.map((g) => g.username)).toEqual(['asha', 'asha2', 'zoya'])
+    expect(groups[0]).toMatchObject({ customerId: 'a', fullName: 'Asha', totalPaise: 1000 })
+    expect(groups[0].orders).toHaveLength(2)
+  })
+})
+
+describe('groupByProduct money', () => {
+  const line = (quantity: number, unit_price_paise: number) => ({
+    product_id: 1,
+    product_name: 'Rice',
+    unit: 'kg',
+    quantity,
+    unit_price_paise,
+  })
+
+  it('adds up each line at its own price, leaving cancelled orders out', () => {
+    const [rice] = groupByProduct([
+      order({ items: [line(1.5, 10000)] }),
+      order({ items: [line(0.333, 12000)] }),
+      order({ items: [line(9, 10000)], status: 'cancelled' }),
+    ])
+    expect(rice.totalPaise).toBe(15000 + 3996)
+    expect(rice.buyers.map((b) => b.linePaise)).toEqual([15000, 3996, 90000])
   })
 })

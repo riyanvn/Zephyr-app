@@ -118,8 +118,10 @@ To change the app's name, edit `name` and `short_name` in `vite.config.ts` (`sho
 - **Groups and price lists:** Open **Groups** to create or rename a group, add/remove members (search by name or mobile number), and manage that group's product listings, prices, and on/off availability. A group that already has orders cannot be deleted (rename it instead).
 - **Master products and shared stock:** Open **Products** to add/edit products, set the shared total stock inline, archive/activate products, and see or edit which groups each product is listed in. A product that has been ordered cannot be deleted; archive it instead (archiving removes it from every group at once).
 - **See new orders:** **Orders**. Filter by status (`Pending`, `Fulfilled`, `Cancelled`), paid, refund due, group, customer, or dates, or search by customer name or phone.
-- **Mark an order paid, fulfilled or cancelled:** Open it in **Orders**.
-- **Plan packing and delivery:** **By group** (orders grouped by delivery group with totals) and **By product** (total quantity across all groups, expanding to a per-group breakdown and buyers with prices).
+- **Mark an order paid, fulfilled or cancelled:** Open it in **Orders**. Paid, Refunded, Fulfilled and Cancelled ask for the date first; it is today's unless you change it.
+- **Correct a date:** Open **Order dates** under the order. It lists when it was placed, fulfilled, cancelled, paid and refunded; change any that has happened and press **Save dates**.
+- **Change what was ordered:** Open **Edit quantities** under the order. Set an item to 0 if there is none to deliver.
+- **Plan packing and delivery:** **By group** and **By customer** (orders under each group or customer, with totals) and **By product** (total quantity and price across all groups, expanding to a per-group breakdown and buyers).
 - **Refund due:** An order that was paid and then cancelled (by either the admin or the customer) is marked **Refund due**. Arrange the refund offline, then tick **Refunded**.
 - **Customers:** Open **Customers** and tap a customer to edit their name, address, mobile number (which updates their login), password, group memberships, admin role, or active state, and view their order history.
 

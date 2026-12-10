@@ -13,6 +13,9 @@ const tab = ({ isActive }: { isActive: boolean }) =>
       : 'bg-white text-ink ring-1 ring-oat-border active:bg-oat'
   }`
 
+/** The four order views share a row, with text small enough on a phone for "By customer". */
+const view = 'col-span-3 !text-xs sm:!text-sm'
+
 const control =
   'min-h-11 w-full rounded-xl border border-oat-border bg-white px-3 text-base text-ink focus:border-forest'
 
@@ -164,20 +167,24 @@ export default function AdminLayout() {
 
   return (
     <Layout>
-      <nav aria-label="Admin" className="mb-4 grid grid-cols-6 gap-2">
-        <NavLink to="/admin/orders" end className={(s) => `${tab(s)} col-span-2`}>
+      {/* Four ways to look at orders on the first row, the three things you manage below. */}
+      <nav aria-label="Admin" className="mb-4 grid grid-cols-12 gap-2">
+        <NavLink to="/admin/orders" end className={(s) => `${tab(s)} ${view}`}>
           Orders
         </NavLink>
-        <NavLink to="/admin/by-group" className={(s) => `${tab(s)} col-span-2`}>
+        <NavLink to="/admin/by-group" className={(s) => `${tab(s)} ${view}`}>
           By group
         </NavLink>
-        <NavLink to="/admin/by-product" className={(s) => `${tab(s)} col-span-2`}>
+        <NavLink to="/admin/by-customer" className={(s) => `${tab(s)} ${view}`}>
+          By customer
+        </NavLink>
+        <NavLink to="/admin/by-product" className={(s) => `${tab(s)} ${view}`}>
           By product
         </NavLink>
-        <NavLink to="/admin/products" className={(s) => `${tab(s)} col-span-2`}>
+        <NavLink to="/admin/products" className={(s) => `${tab(s)} col-span-4`}>
           Products
         </NavLink>
-        <NavLink to="/admin/customers" className={(s) => `${tab(s)} col-span-2 gap-1`}>
+        <NavLink to="/admin/customers" className={(s) => `${tab(s)} col-span-4 gap-1`}>
           {({ isActive }) => (
             <>
               <span>Customers</span>
@@ -194,7 +201,7 @@ export default function AdminLayout() {
             </>
           )}
         </NavLink>
-        <NavLink to="/admin/groups" className={(s) => `${tab(s)} col-span-2`}>
+        <NavLink to="/admin/groups" className={(s) => `${tab(s)} col-span-4`}>
           Groups
         </NavLink>
       </nav>

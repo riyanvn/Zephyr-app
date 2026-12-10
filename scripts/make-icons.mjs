@@ -26,6 +26,8 @@ async function icon(size, scale) {
 
 await mkdir('public/icons', { recursive: true })
 await writeFile('public/logo.png', await icon(256, 0.92))
+// Shown large on the log in and sign up pages.
+await writeFile('public/logo-large.webp', await sharp(await icon(640, 0.98)).webp({ quality: 90 }).toBuffer())
 await writeFile('public/favicon.png', await icon(64, 0.98))
 await writeFile('public/icons/icon-192.png', await icon(192, 0.88))
 await writeFile('public/icons/icon-512.png', await icon(512, 0.88))

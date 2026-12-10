@@ -229,3 +229,14 @@
 - **Security advisors:** only expected notices (the backup tables have no policies; the app's `security definer` functions are callable by design and check roles inside). Leaked-password protection is off in Auth settings, as before.
 - **Pushed and live:** `build/order-app` is on GitHub (`1fec457`); the Cloudflare Pages site serves the new build (Zypher login and sign-up pages checked, no console errors). A browser that had the old site open shows it once more until the offline cache updates.
 - **Not checked on live:** signing in with a real account and placing or editing an order (no real passwords were used).
+
+## 2026-12-10 — Totals, By customer, order dates, white landing page
+
+- **What changed:**
+  - **By product** shows the price of each product's orders and a total for all of them; each buyer line shows its amount. Cancelled orders are not counted.
+  - **By customer** view: orders under each customer with a total, mirroring **By group**; the filters apply.
+  - Marking an order Paid, Refunded, Fulfilled or Cancelled asks for the date first (today unless changed). **Order dates** under each order lists all five dates and lets the admin correct those that have happened. Quantity edits are now always recorded at the time they are made.
+  - Log in and sign up: white page, bird, "We grow good food"; other marketing text removed.
+- **Database:** new `0010_edit_action_dates.sql` adds `admin_set_order_date`; no existing data changes.
+- **Tests run (sequentially):** unit 104, database 324, emulator 38, browser 45, `build` and `lint`: all passed.
+- **NOT live yet:** to deploy, apply `0010` to Supabase `smepawgfikpttapnwmbp`, then `git push github build/order-app`.

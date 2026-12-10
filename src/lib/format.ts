@@ -25,6 +25,16 @@ export function formatIST(iso: string): string {
     .replace(/\b(am|pm)\b/gi, (m) => m.toLowerCase())
 }
 
+const istDateOnly = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+/** e.g. "9 Dec 2026", for dates the admin chooses, which have no meaningful time. */
+export const formatISTDay = (iso: string): string => istDateOnly.format(new Date(iso))
+
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 

@@ -1,25 +1,22 @@
 import { useState, type FormEvent } from 'react'
 import { ErrorNote } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
-import { formatIST, formatQuantity, formatRupees, istDay, linePaise, moveToDay, parseQuantity } from '../../lib/format'
+import { formatIST, formatISTDay, formatQuantity, formatRupees, istDay, linePaise, parseQuantity } from '../../lib/format'
 import type { AdminOrder, OrderStatus } from '../../lib/grouping'
-import { setItemQuantity, setOrderCreatedAt, setOrderPaid, setOrderRefunded, setOrderStatus } from './adminApi'
+import { setItemQuantity, setOrderCreatedAt, setOrderDate, setOrderPaid, setOrderRefunded, setOrderStatus } from './adminApi'
 import { useAdminData } from './adminContext'
-import { buttonClass, FieldBox, inputClass } from './fields'
+import DateDialog from './DateDialog'
+import { buttonClass, inputClass } from './fields'
+import OrderDates, { type DateChange } from './OrderDates'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 
 function OrderCard({ order: o }: { order: AdminOrder }) {
   const { reload } = useAdminData()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [changeDate, setChangeDate] = useState('')
-  const [orderDate, setOrderDate] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<number, string>>({})
-
-  const [today] = useState(() => istDay(Date.now()))
-  const placedOn = istDay(o.created_at)
-  /** When to date a change: noon on the chosen day, or now (left out) for today. */
-  const at = changeDate && changeDate !== today ? `${changeDate}T12:00:00+05:30` : undefined
+  /** An action waiting for its date, with the day it was asked on. */
+  const [asking, setAsking] = useState<{ word: string; today: string; run: (at?: string) => Promise<void> } | null>(null)
   const cancelled = o.status === 'cancelled'
   const toCollect = o.paid && !cancelled ? o.total_paise - (o.paid_paise - o.refunded_paise) : 0
 
@@ -32,8 +29,21 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
       done?.()
     } catch (e) {
       setError(friendlyError(e))
+      // Part of a multi-date save may have gone through: show what is stored.
+      await reload()
     }
     setBusy(false)
+  }
+
+  const askDate = (word: string, run: (at?: string) => Promise<void>) =>
+    setAsking({ word, today: istDay(Date.now()), run })
+
+  function saveDates(changes: DateChange[], done: () => void) {
+    void change(async () => {
+      for (const c of changes) {
+        await (c.kind === 'placed' ? setOrderCreatedAt(o.id, c.at) : setOrderDate(o.id, c.kind, c.at))
+      }
+    }, done)
   }
 
   function saveQuantity(e: FormEvent, itemId: number, text: string) {
@@ -44,27 +54,13 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
       return
     }
     void change(
-      () => setItemQuantity(itemId, quantity, at),
+      () => setItemQuantity(itemId, quantity),
       () =>
         setDrafts((d) => {
           const next = { ...d }
           delete next[itemId]
           return next
         }),
-    )
-  }
-
-  function saveOrderDate(e: FormEvent) {
-    e.preventDefault()
-    const day = orderDate ?? placedOn
-    if (!day) {
-      setError('Choose a date')
-      return
-    }
-    if (day === placedOn) return
-    void change(
-      () => setOrderCreatedAt(o.id, moveToDay(o.created_at, day)),
-      () => setOrderDate(null),
     )
   }
 
@@ -92,8 +88,8 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
         {formatIST(o.created_at)}
       </p>
       {o.status !== 'pending' && (
-        <p className="text-sm text-stone-600">
-          {STATUS_LABEL[o.status]} on {formatIST(o.status_changed_at)}
+        <p data-testid="status-date" className="text-sm text-stone-600">
+          {STATUS_LABEL[o.status]} on {formatISTDay(o.status_changed_at)}
         </p>
       )}
       <p className="mt-1 text-sm font-medium">
@@ -126,7 +122,12 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
           aria-label={`Status of order ${o.id}`}
           value={o.status}
           disabled={busy}
-          onChange={(e) => void change(() => setOrderStatus(o.id, e.target.value as OrderStatus, at))}
+          onChange={(e) => {
+            const status = e.target.value as OrderStatus
+            // Reopening has no date of its own.
+            if (status === 'pending') void change(() => setOrderStatus(o.id, status))
+            else askDate(status, (at) => setOrderStatus(o.id, status, at))
+          }}
           className="min-h-11 rounded-xl border border-oat-border bg-white px-3 text-base text-ink disabled:opacity-60"
         >
           <option value="pending">Pending</option>
@@ -139,7 +140,10 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
             aria-label={`Paid, order ${o.id}`}
             checked={o.paid}
             disabled={busy}
-            onChange={(e) => void change(() => setOrderPaid(o.id, e.target.checked, at))}
+            onChange={(e) => {
+              if (e.target.checked) askDate('paid', (at) => setOrderPaid(o.id, true, at))
+              else void change(() => setOrderPaid(o.id, false))
+            }}
             className="size-5"
           />
           Paid
@@ -151,7 +155,10 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
               aria-label={`Refunded, order ${o.id}`}
               checked={o.refunded}
               disabled={busy}
-              onChange={(e) => void change(() => setOrderRefunded(o.id, e.target.checked, at))}
+              onChange={(e) => {
+                if (e.target.checked) askDate('refunded', (at) => setOrderRefunded(o.id, true, at))
+                else void change(() => setOrderRefunded(o.id, false))
+              }}
               className="size-5"
             />
             Refunded
@@ -159,45 +166,12 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
         )}
         {busy && <span className="text-sm text-stone-600">Saving...</span>}
       </div>
-      {/* Closing the section drops the change date, so a hidden date is never applied. */}
-      <details
-        className="mt-2 border-t border-stone-200"
-        onToggle={(e) => {
-          if (!e.currentTarget.open) setChangeDate('')
-        }}
-      >
+      <OrderDates order={o} busy={busy} onSave={saveDates} onError={setError} />
+      <details className="border-t border-stone-200">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-forest">
-          Edit quantities and dates
+          Edit quantities
         </summary>
         <div className="space-y-3 pb-1">
-          <FieldBox
-            label="Change date"
-            hint="Dates the status, Paid, Refunded and quantity changes you make now. Blank means today."
-          >
-            <input
-              type="date"
-              max={today}
-              value={changeDate}
-              onChange={(e) => setChangeDate(e.target.value)}
-              className={inputClass}
-            />
-          </FieldBox>
-          <form onSubmit={saveOrderDate} className="flex items-end gap-2">
-            <div className="min-w-0 flex-1">
-              <FieldBox label="Order date">
-                <input
-                  type="date"
-                  max={today}
-                  value={orderDate ?? placedOn}
-                  onChange={(e) => setOrderDate(e.target.value)}
-                  className={inputClass}
-                />
-              </FieldBox>
-            </div>
-            <button type="submit" disabled={busy} aria-label="Save order date" className={buttonClass}>
-              Save
-            </button>
-          </form>
           <p className="text-sm text-stone-600">
             {cancelled ? 'Reopen the order to change quantities.' : 'Set an item to 0 if there is none to deliver.'}
           </p>
@@ -236,6 +210,19 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
         <div className="mt-2">
           <ErrorNote message={error} />
         </div>
+      )}
+      {asking && (
+        <DateDialog
+          title={`Mark order #${o.id} as ${asking.word}`}
+          today={asking.today}
+          onClose={() => setAsking(null)}
+          onConfirm={(day) => {
+            // Today keeps the real time; another day is dated at noon in India.
+            const at = day === asking.today ? undefined : `${day}T12:00:00+05:30`
+            setAsking(null)
+            void change(() => asking.run(at))
+          }}
+        />
       )}
     </li>
   )

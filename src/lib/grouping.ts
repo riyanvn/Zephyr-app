@@ -1,4 +1,4 @@
-import { addQuantity } from './format'
+import { addQuantity, linePaise } from './format'
 
 export type OrderStatus = 'pending' | 'fulfilled' | 'cancelled'
 
@@ -62,15 +62,32 @@ export function filterOrders(orders: AdminOrder[], f: OrderFilter): AdminOrder[]
   )
 }
 
-export function groupByGroup(orders: AdminOrder[]) {
-  const map = new Map<number, { groupId: number; groupName: string; orders: AdminOrder[]; totalPaise: number }>()
+/** Orders bucketed by a key, each bucket with the total of its orders that are not cancelled. */
+function bucket<H extends object>(orders: AdminOrder[], keyOf: (o: AdminOrder) => unknown, head: (o: AdminOrder) => H) {
+  const map = new Map<unknown, H & { orders: AdminOrder[]; totalPaise: number }>()
   for (const o of orders) {
-    const g = map.get(o.group_id) ?? { groupId: o.group_id, groupName: o.group_name, orders: [], totalPaise: 0 }
+    const g = map.get(keyOf(o)) ?? { ...head(o), orders: [], totalPaise: 0 }
     g.orders.push(o)
     if (o.status !== 'cancelled') g.totalPaise += o.total_paise
-    map.set(o.group_id, g)
+    map.set(keyOf(o), g)
   }
-  return [...map.values()].sort((a, b) => a.groupName.localeCompare(b.groupName))
+  return [...map.values()]
+}
+
+export function groupByGroup(orders: AdminOrder[]) {
+  return bucket(
+    orders,
+    (o) => o.group_id,
+    (o) => ({ groupId: o.group_id, groupName: o.group_name }),
+  ).sort((a, b) => a.groupName.localeCompare(b.groupName))
+}
+
+export function groupByCustomer(orders: AdminOrder[]) {
+  return bucket(
+    orders,
+    (o) => o.customer_id,
+    (o) => ({ customerId: o.customer_id, fullName: o.full_name, username: o.username, phone: o.phone }),
+  ).sort((a, b) => a.fullName.localeCompare(b.fullName) || a.username.localeCompare(b.username))
 }
 
 export function groupByProduct(orders: AdminOrder[]) {
@@ -82,6 +99,7 @@ export function groupByProduct(orders: AdminOrder[]) {
       unit: string
       productName: string
       totalQuantity: number
+      totalPaise: number
       groupTotals: Map<string, number>
       buyers: {
         fullName: string
@@ -89,6 +107,7 @@ export function groupByProduct(orders: AdminOrder[]) {
         groupName: string
         quantity: number
         unitPricePaise: number
+        linePaise: number
         orderId: number
         status: OrderStatus
       }[]
@@ -102,10 +121,13 @@ export function groupByProduct(orders: AdminOrder[]) {
         unit: it.unit,
         productName: it.product_name,
         totalQuantity: 0,
+        totalPaise: 0,
         groupTotals: new Map<string, number>(),
         buyers: [],
       }
+      const paise = linePaise(it.quantity, it.unit_price_paise)
       if (o.status !== 'cancelled') {
+        g.totalPaise += paise
         g.totalQuantity = addQuantity(g.totalQuantity, it.quantity)
         g.groupTotals.set(o.group_name, addQuantity(g.groupTotals.get(o.group_name) ?? 0, it.quantity))
       }
@@ -115,6 +137,7 @@ export function groupByProduct(orders: AdminOrder[]) {
         groupName: o.group_name,
         quantity: it.quantity,
         unitPricePaise: it.unit_price_paise,
+        linePaise: paise,
         orderId: o.id,
         status: o.status,
       })

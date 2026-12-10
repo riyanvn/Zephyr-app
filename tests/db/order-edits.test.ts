@@ -331,3 +331,73 @@ describe('migrating orders that already exist', () => {
     ])
   })
 })
+
+describe('admin_set_order_date', () => {
+  const LATER = '2026-02-20T12:00:00+05:30'
+  const setDate = (kind: string, at: string | null, orderId = id, userId: string = SEED.admin) =>
+    call('admin_set_order_date', [orderId, kind, at], userId)
+
+  it('corrects the fulfilled date of a fulfilled order, with the status date and history', async () => {
+    await call('admin_set_status', [id, 'fulfilled', AT])
+    await setDate('fulfilled', LATER)
+    const o = await order(id)
+    same(o.fulfilled_at, LATER)
+    same(o.status_changed_at, LATER)
+    expect(o.events.at(-1)).toMatchObject({
+      event_type: 'order_date',
+      from_value: '2026-01-15',
+      to_value: '2026-02-20',
+      note: 'Fulfilled date',
+    })
+  })
+
+  it('leaves the status date alone when correcting an earlier fulfilment of a cancelled order', async () => {
+    await call('admin_set_status', [id, 'fulfilled', AT])
+    await call('admin_set_status', [id, 'cancelled', LATER])
+    await setDate('fulfilled', '2026-01-02T12:00:00+05:30')
+    let o = await order(id)
+    same(o.fulfilled_at, '2026-01-02T12:00:00+05:30')
+    same(o.status_changed_at, LATER)
+    await setDate('cancelled', '2026-03-01T12:00:00+05:30')
+    o = await order(id)
+    same(o.cancelled_at, '2026-03-01T12:00:00+05:30')
+    same(o.status_changed_at, '2026-03-01T12:00:00+05:30')
+  })
+
+  it('corrects the paid and refunded dates', async () => {
+    await call('admin_set_paid', [id, true, AT])
+    await call('admin_set_status', [id, 'cancelled', AT])
+    await call('admin_set_refunded', [id, true, AT])
+    await setDate('paid', LATER)
+    await setDate('refunded', LATER)
+    const o = await order(id)
+    same(o.paid_at, LATER)
+    same(o.refunded_at, LATER)
+    same(o.cancelled_at, AT)
+    expect(o.events.slice(-2).map((e) => e.note)).toEqual(['Paid date', 'Refunded date'])
+  })
+
+  it('writes no history when the date is unchanged', async () => {
+    await call('admin_set_paid', [id, true, AT])
+    const before = (await order(id)).events.length
+    await setDate('paid', AT)
+    expect((await order(id)).events).toHaveLength(before)
+  })
+
+  it('refuses a date for something that has not happened', async () => {
+    for (const kind of ['fulfilled', 'cancelled', 'paid', 'refunded']) {
+      await expect(setDate(kind, AT)).rejects.toMatchObject(p0001('date_not_applicable'))
+    }
+  })
+
+  it('refuses a missing date, an unknown kind, an unknown order and anyone but an admin', async () => {
+    await call('admin_set_paid', [id, true, AT])
+    await expect(setDate('paid', null)).rejects.toMatchObject(p0001('invalid_date'))
+    await expect(setDate('created', AT)).rejects.toMatchObject(p0001('invalid_date'))
+    await expect(setDate('paid', AT, 999999)).rejects.toMatchObject(p0001('order_not_found'))
+    await expect(setDate('paid', LATER, id, SEED.meera)).rejects.toMatchObject(p0001('not_admin'))
+    await expect(
+      asAnon((db) => db.query('select public.admin_set_order_date($1, $2, $3)', [id, 'paid', LATER])),
+    ).rejects.toMatchObject({ code: '42501' })
+  })
+})

@@ -97,10 +97,11 @@ const HISTORY_COLUMNS: Column<Change>[] = [
   ['Order #', 10, ({ order }) => num(order.id)],
   ['Customer', 22, ({ order }) => text(order.full_name)],
   ['Group', 20, ({ order }) => text(order.group_name)],
-  ['Event', 14, ({ event }) => text(EVENT_LABEL[event.event_type])],
+  // A corrected date says which one in its note ('Paid date'); the order date has none.
+  ['Event', 14, ({ event }) => text((event.event_type === 'order_date' && event.note) || EVENT_LABEL[event.event_type])],
   ['From', 14, ({ event }) => eventValue(event.from_value)],
   ['To', 14, ({ event }) => eventValue(event.to_value)],
-  ['Details', 34, ({ event }) => (event.note ? text(event.note) : null)],
+  ['Details', 34, ({ event }) => (event.note && event.event_type !== 'order_date' ? text(event.note) : null)],
   ['Event date (IST)', 22, ({ event }) => when(event.event_at)],
 ]
 

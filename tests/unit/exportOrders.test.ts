@@ -178,3 +178,22 @@ describe('buildOrderWorkbook', () => {
     expect(buf.toString('latin1')).toContain('xl/worksheets/sheet3.xml')
   })
 })
+
+describe('date corrections in the history sheet', () => {
+  it('name which date was changed', () => {
+    const base = { from_value: '2026-01-01', to_value: '2026-01-02', event_at: '2026-12-10T06:30:00Z' }
+    const history = buildOrderWorkbook([
+      {
+        ...sampleOrders[0],
+        events: [
+          { ...base, event_type: 'order_date', note: 'Paid date' },
+          { ...base, event_type: 'order_date', note: null },
+        ],
+      },
+    ])[2]
+    expect(rows(history).map((r) => [r.Event, r.Details])).toEqual([
+      ['Paid date', ''],
+      ['Order date', ''],
+    ])
+  })
+})

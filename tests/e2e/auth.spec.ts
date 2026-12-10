@@ -148,3 +148,21 @@ test('admin lands on /admin/orders', async ({ page }) => {
   await logIn(page, '9000000001', 'test-pass-1')
   await expect(page).toHaveURL('/admin/orders')
 })
+
+for (const path of ['/login', '/signup']) {
+  test(`${path}: white page with the bird, the caption and no marketing text`, async ({ page }) => {
+    await page.goto(path)
+    await expect(page.getByRole('img', { name: 'Zypher' })).toBeVisible()
+    await expect(page.getByText('We grow good food', { exact: true })).toBeVisible()
+    for (const gone of ['Direct from the farm', 'Organic harvests', 'Farmer-direct sourcing', 'Simple offline payment']) {
+      await expect(page.getByText(gone)).toHaveCount(0)
+    }
+    await expect(page.getByRole('main')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expectNoOverflow(page)
+    await expectAccessible(page)
+    await page.screenshot({ path: `test-results/screens/landing${path.replace('/', '-')}-390.png`, fullPage: true })
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expectNoOverflow(page)
+    await page.screenshot({ path: `test-results/screens/landing${path.replace('/', '-')}-1280.png` })
+  })
+}

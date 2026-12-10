@@ -55,7 +55,7 @@ export function Layout({ children }: { children: ReactNode }) {
   )
 }
 
-/** Editorial farm-to-table welcome shell for log in and sign up screens. */
+/** White welcome shell for log in and sign up, so the bird sits on the page with no edge. */
 export function AuthShell({
   title,
   subtitle = 'Use your mobile number to view your community harvest.',
@@ -66,43 +66,15 @@ export function AuthShell({
   children: ReactNode
 }) {
   return (
-    <main className="min-h-dvh bg-forest text-linen md:grid md:grid-cols-12">
-      <section className="flex flex-col justify-between px-6 pt-8 pb-6 md:col-span-5 md:px-10 md:py-12 lg:col-span-6 lg:px-14">
-        <div className="mx-auto w-full max-w-md md:mx-0">
-          <div className="flex items-center gap-3">
-            <BrandMark className="size-10 ring-1 ring-[#D4E2D8]/25" />
-            <div>
-              <p className="font-display text-2xl font-semibold tracking-tight text-linen">{APP_NAME}</p>
-              <p className="text-xs font-medium uppercase tracking-widest text-[#D4E2D8]">
-                Direct from the farm
-              </p>
-            </div>
-          </div>
-          <p className="font-display mt-5 text-2xl leading-snug font-normal text-linen md:mt-10 md:text-3xl">
-            Organic harvests, straight from partner growers to your neighbourhood group.
-          </p>
-          <p className="mt-3 text-sm leading-relaxed text-[#D4E2D8]">
-            No middlemen, warehouse delays, or guesswork—just seasonal produce priced per community drop and settled offline on delivery.
-          </p>
-        </div>
-
-        <dl className="mt-8 hidden space-y-3 border-t border-[#D4E2D8]/20 pt-6 text-sm md:block">
-          <div>
-            <dt className="font-semibold text-linen">Farmer-direct sourcing</dt>
-            <dd className="text-[#D4E2D8]">Every crate comes straight from partner organic farms.</dd>
-          </div>
-          <div>
-            <dt className="font-semibold text-linen">Community group pricing</dt>
-            <dd className="text-[#D4E2D8]">See harvests and shared stock tailored to your delivery group.</dd>
-          </div>
-          <div>
-            <dt className="font-semibold text-linen">Simple offline payment</dt>
-            <dd className="text-[#D4E2D8]">Reserve quantities online and settle payment offline on drop day.</dd>
-          </div>
-        </dl>
+    <main className="min-h-dvh bg-white text-ink md:grid md:grid-cols-2">
+      <section className="flex flex-col items-center justify-center px-6 pt-8 md:py-12">
+        <img src="/logo-large.webp" alt={APP_NAME} className="size-44 md:size-80 lg:size-96" />
+        <p className="font-display mt-2 text-center text-2xl font-semibold text-forest md:text-3xl">
+          We grow good food
+        </p>
       </section>
 
-      <section className="flex items-start justify-center bg-linen px-4 py-8 text-ink md:col-span-7 md:items-center md:px-10 lg:col-span-6">
+      <section className="flex items-start justify-center px-4 py-8 md:items-center md:px-10">
         <div className="w-full max-w-sm rounded-2xl border border-oat-border bg-white p-6 shadow-sm sm:p-8">
           <h1 className="font-display mb-1.5 text-2xl font-semibold tracking-tight text-ink">{title}</h1>
           <p className="mb-6 text-sm text-ink-muted">{subtitle}</p>
