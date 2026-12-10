@@ -1,7 +1,30 @@
 import { formatQuantity, formatRupees } from '../../lib/format'
-import { groupByProduct } from '../../lib/grouping'
+import { groupByProduct, splitCancelled } from '../../lib/grouping'
 import { useAdminData } from './adminContext'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
+
+type Row = ReturnType<typeof groupByProduct>[number]
+
+const buyerLine = (unit: string) =>
+  function buyer(b: Row['buyers'][number]) {
+    return (
+      <li key={b.orderId} className="flex items-start justify-between gap-3 py-2 text-sm">
+        <span className="min-w-0">
+          <span className="font-medium">{b.fullName}</span> ({b.phone}) · {b.groupName}
+          <span className="block text-xs text-stone-600">
+            Order #{b.orderId} · {formatRupees(b.unitPricePaise)} ·{' '}
+            <span className={`rounded-full px-2 py-0.5 font-semibold ${STATUS_STYLE[b.status]}`}>
+              {STATUS_LABEL[b.status]}
+            </span>
+          </span>
+        </span>
+        <span className={`shrink-0 text-right font-semibold ${b.status === 'cancelled' ? 'text-stone-600 line-through' : ''}`}>
+          x {formatQuantity(b.quantity, unit)}
+          <span className="block text-xs font-medium tabular-nums">{formatRupees(b.linePaise)}</span>
+        </span>
+      </li>
+    )
+  }
 
 export default function ByProductPage() {
   const { orders } = useAdminData()
@@ -49,23 +72,11 @@ export default function ByProductPage() {
               </div>
             )}
             <ul className="divide-y divide-oat-border border-t border-oat-border px-4">
-              {r.buyers.map((b) => (
-                <li key={b.orderId} className="flex items-start justify-between gap-3 py-2 text-sm">
-                  <span className="min-w-0">
-                    <span className="font-medium">{b.fullName}</span> ({b.phone}) · {b.groupName}
-                    <span className="block text-xs text-stone-600">
-                      Order #{b.orderId} · {formatRupees(b.unitPricePaise)} ·{' '}
-                      <span className={`rounded-full px-2 py-0.5 font-semibold ${STATUS_STYLE[b.status]}`}>
-                        {STATUS_LABEL[b.status]}
-                      </span>
-                    </span>
-                  </span>
-                  <span className={`shrink-0 text-right font-semibold ${b.status === 'cancelled' ? 'text-stone-600 line-through' : ''}`}>
-                    x {formatQuantity(b.quantity, r.unit)}
-                    <span className="block text-xs font-medium tabular-nums">{formatRupees(b.linePaise)}</span>
-                  </span>
-                </li>
-              ))}
+              {splitCancelled(r.buyers).live.map(buyerLine(r.unit))}
+              {splitCancelled(r.buyers).cancelled.length > 0 && (
+                <li className="py-2 text-xs font-semibold text-ink-muted">Cancelled orders</li>
+              )}
+              {splitCancelled(r.buyers).cancelled.map(buyerLine(r.unit))}
             </ul>
           </details>
         </li>

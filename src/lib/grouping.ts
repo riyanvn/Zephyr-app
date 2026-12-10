@@ -44,6 +44,8 @@ export type OrderFilter = {
   groupId?: number
   customerId?: string
   search?: string
+  /** Leaves cancelled orders out, unless the status or refund filter is asking for them. */
+  hideCancelled?: boolean
 }
 
 export function filterOrders(orders: AdminOrder[], f: OrderFilter): AdminOrder[] {
@@ -53,6 +55,7 @@ export function filterOrders(orders: AdminOrder[], f: OrderFilter): AdminOrder[]
       (!f.statuses?.length || f.statuses.includes(o.status)) &&
       (f.paid === undefined || o.paid === f.paid) &&
       (!f.refundDue || o.refund_due) &&
+      (!f.hideCancelled || o.status !== 'cancelled' || f.refundDue || !!f.statuses?.includes('cancelled')) &&
       (!f.groupId || o.group_id === f.groupId) &&
       (!f.customerId || o.customer_id === f.customerId) &&
       (!q ||
@@ -60,6 +63,14 @@ export function filterOrders(orders: AdminOrder[], f: OrderFilter): AdminOrder[]
         o.username.includes(q.replace(/^@/, '')) ||
         o.phone.includes(q)),
   )
+}
+
+/** Cancelled orders are always shown apart from the rest. */
+export function splitCancelled<T extends { status: OrderStatus }>(orders: T[]) {
+  return {
+    live: orders.filter((o) => o.status !== 'cancelled'),
+    cancelled: orders.filter((o) => o.status === 'cancelled'),
+  }
 }
 
 /** Orders bucketed by a key, each bucket with the total of its orders that are not cancelled. */

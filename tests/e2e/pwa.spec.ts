@@ -27,7 +27,7 @@ test('page head has the iPhone and theme tags', async ({ page }) => {
   await page.goto('/login')
   await expect(page).toHaveTitle(/Zypher/)
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1)
-  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#1B4332')
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#2F6B12')
   await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveAttribute('content', 'yes')
   await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', /apple-touch-icon\.png$/)
 })

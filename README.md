@@ -121,7 +121,8 @@ To change the app's name, edit `name` and `short_name` in `vite.config.ts` (`sho
 - **Mark an order paid, fulfilled or cancelled:** Open it in **Orders**. Paid, Refunded, Fulfilled and Cancelled ask for the date first; it is today's unless you change it.
 - **Correct a date:** Open **Order dates** under the order. It lists when it was placed, fulfilled, cancelled, paid and refunded; change any that has happened and press **Save dates**.
 - **Change what was ordered:** Open **Edit quantities** under the order. Set an item to 0 if there is none to deliver.
-- **Plan packing and delivery:** **By group** and **By customer** (orders under each group or customer, with totals) and **By product** (total quantity and price across all groups, expanding to a per-group breakdown and buyers).
+- **Cancelled orders:** hidden by default. Tick **Show cancelled orders** to list them separately; a notice appears when a hidden one still needs a refund.
+- **Plan packing and delivery:** **By group** and **By customer** (orders under each group or customer, with totals, editable as in **Orders**) and **By product** (total quantity and price across all groups, expanding to a per-group breakdown and buyers).
 - **Refund due:** An order that was paid and then cancelled (by either the admin or the customer) is marked **Refund due**. Arrange the refund offline, then tick **Refunded**.
 - **Customers:** Open **Customers** and tap a customer to edit their name, address, mobile number (which updates their login), password, group memberships, admin role, or active state, and view their order history.
 

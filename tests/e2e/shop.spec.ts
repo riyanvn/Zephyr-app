@@ -173,8 +173,18 @@ test('ordering in South charges ₹130, shows group name in My orders, and allow
 
   await paidOrder.getByRole('button', { name: 'Cancel order' }).click()
   await paidOrder.getByRole('button', { name: 'Yes, cancel order' }).click()
-  await expect(paidOrder).toContainText('Cancelled')
-  await expect(paidOrder.getByRole('button')).toHaveCount(0)
+
+  // A cancelled order leaves the list until it is asked for, then sits on its own.
+  const box = page.getByLabel('Show cancelled orders')
+  await expect(box).not.toBeChecked()
+  await expect(page.getByTestId('order').filter({ hasText: 'Cancelled' })).toHaveCount(0)
+  await box.check()
+  const cancelled = page.getByRole('region', { name: 'Cancelled orders' }).getByTestId('order').first()
+  await expect(cancelled).toContainText('Cancelled')
+  await expect(cancelled).toContainText('1 x Mango pickle')
+  await expect(cancelled.getByRole('button')).toHaveCount(0)
+  await expectAccessible(page)
+  await expectNoOverflow(page)
 })
 
 test('fulfilled order shows Fulfilled label in My orders', async ({ page }) => {

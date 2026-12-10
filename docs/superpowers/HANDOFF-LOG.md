@@ -242,3 +242,13 @@
 - **Deployed 2026-12-10:** `0010` applied to Supabase `smepawgfikpttapnwmbp` (function body and grants match the tested file; no data changed); pushed through `738af7a`; the live site serves the new build.
 - **Added at deploy time:** "Zypher" is shown under the bird, above the caption (unit 104, browser 45, `build`, `lint`: passed).
 - **Not checked on live:** the signed-in admin screens (no real passwords were used).
+
+## 2026-12-10 — Logo colours, cancelled orders apart, editing in grouped views
+
+- **What changed:**
+  - Site colours now follow the bird: leaf green buttons and links, lime-tinted backgrounds, foot-brown focus ring; app theme colour `#2F6B12`.
+  - **By group** and **By customer** show the same editable order card as **Orders**.
+  - Cancelled orders are hidden by default in every order list (admin views, a customer's history, and the customer's own **Your orders**). **Show cancelled orders** lists them under their own heading. Admin screens flag a hidden cancelled order that still needs a refund. **Download filtered** follows the screen; **Download all** still includes everything.
+- **Database:** no schema change.
+- **Tests run (sequentially):** unit 105, database 324, emulator 38, browser 47, `build` and `lint`: all passed.
+- **Not yet done:** deployment; a correctly spelled web address (needs a new Cloudflare Pages project or a custom domain).

@@ -18,7 +18,7 @@ export function StatusBadges({ p }: { p: Pick<AdminCustomer, 'active' | 'role'> 
   return (
     <div className="flex shrink-0 flex-wrap justify-end gap-1">
       {p.role === 'admin' && (
-        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">Admin</span>
+        <span className="rounded-full bg-sage px-2 py-0.5 text-xs font-semibold text-forest">Admin</span>
       )}
       <span
         className={`rounded-full px-2 py-0.5 text-xs font-semibold ${

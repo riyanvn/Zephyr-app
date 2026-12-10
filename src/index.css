@@ -1,18 +1,19 @@
 @import 'tailwindcss';
 
 @theme {
+  /* Taken from the bird: leaf green, lime breast, white face, brown feet. */
   --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
-  --color-linen: #FBF9F4;
-  --color-oat: #F3EEE3;
-  --color-oat-border: #E2DBD0;
-  --color-forest: #1B4332;
-  --color-forest-hover: #133124;
-  --color-moss: #2D6A4F;
-  --color-sage: #E8F0EA;
-  --color-terracotta: #9A4D26;
-  --color-harvest-gold: #E9C46A;
-  --color-ink: #1C221D;
-  --color-ink-muted: #50574F;
+  --color-linen: #FAFCF4;
+  --color-oat: #F1F6DF;
+  --color-oat-border: #DAE5BC;
+  --color-forest: #2F6B12;
+  --color-forest-hover: #24530D;
+  --color-moss: #3E8416;
+  --color-sage: #EAF4D3;
+  --color-terracotta: #8A4332;
+  --color-harvest-gold: #DDE35C;
+  --color-ink: #1D2416;
+  --color-ink-muted: #4D5743;
 }
 
 @layer base {
@@ -26,6 +27,6 @@
 
 /* A visible keyboard focus ring on every control, on light and dark backgrounds. */
 :focus-visible {
-  outline: 3px solid #9A4D26;
+  outline: 3px solid #8A4332;
   outline-offset: 2px;
 }

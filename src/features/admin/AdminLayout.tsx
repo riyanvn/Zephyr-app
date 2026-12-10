@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { ShowCancelledBox } from '../../components/Cancelled'
 import { ErrorNote, Layout } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
 import { filterOrders, istRangeToUtc, type AdminOrder } from '../../lib/grouping'
@@ -48,6 +49,7 @@ export default function AdminLayout() {
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [panelOpen, setPanelOpen] = useState(false)
   const [pendingOnly, setPendingOnly] = useState(false)
+  const [showCancelled, setShowCancelled] = useState(false)
   const [all, setAll] = useState<AdminOrder[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -126,17 +128,26 @@ export default function AdminLayout() {
     return [...m].sort((a, b) => a[1].localeCompare(b[1]))
   }, [all, filters.customerId])
 
-  const orders = useMemo(
-    () =>
-      filterOrders(all ?? [], {
-        statuses: isList ? (filters.status ? [filters.status] : undefined) : pendingOnly ? ['pending'] : undefined,
+  const matching = useCallback(
+    (withCancelled: boolean) => {
+      const pending = withCancelled ? ['pending', 'cancelled'] : ['pending']
+      return filterOrders(all ?? [], {
+        statuses: isList ? (filters.status ? [filters.status] : undefined) : pendingOnly ? pending : undefined,
+        hideCancelled: !withCancelled,
         paid: filters.paid === '' ? undefined : filters.paid === 'yes',
         refundDue: isList && filters.refundDue,
         groupId: filters.groupId ? Number(filters.groupId) : undefined,
         customerId: filters.customerId,
         search: filters.search,
-      }),
+      })
+    },
     [all, filters, isList, pendingOnly],
+  )
+  const orders = useMemo(() => matching(showCancelled), [matching, showCancelled])
+  // Hiding cancelled orders must not hide money that is still owed.
+  const hiddenRefunds = useMemo(
+    () => (showCancelled ? 0 : matching(true).filter((o) => o.refund_due && !orders.includes(o)).length),
+    [matching, showCancelled, orders],
   )
 
   async function exportExcel(scope: 'all' | 'filtered') {
@@ -353,16 +364,30 @@ export default function AdminLayout() {
                 </div>
               )}
 
-              {!isList && (
-                <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    checked={pendingOnly}
-                    onChange={(e) => setPendingOnly(e.target.checked)}
-                    className="size-5"
-                  />
-                  Pending only
-                </label>
+              <div className="flex flex-wrap items-center gap-x-6">
+                {!isList && (
+                  <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      checked={pendingOnly}
+                      onChange={(e) => setPendingOnly(e.target.checked)}
+                      className="size-5"
+                    />
+                    Pending only
+                  </label>
+                )}
+                <ShowCancelledBox checked={showCancelled} onChange={setShowCancelled} />
+              </div>
+              {hiddenRefunds > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowCancelled(true)}
+                  className="min-h-11 w-full rounded-xl bg-amber-100 px-4 py-2 text-left text-sm font-semibold text-amber-950 ring-1 ring-amber-300 active:bg-amber-200"
+                >
+                  {hiddenRefunds === 1
+                    ? '1 cancelled order needs a refund. Show it'
+                    : `${hiddenRefunds} cancelled orders need a refund. Show them`}
+                </button>
               )}
               <ErrorNote message={error} />
             </div>

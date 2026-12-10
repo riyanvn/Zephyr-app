@@ -329,7 +329,7 @@ export default function GroupDetailPage() {
             {members.map((m) => (
               <li key={m.id} data-testid="group-member" className="flex items-center justify-between gap-2 py-2">
                 <div className="min-w-0">
-                  <Link to={`/admin/customers/${m.id}`} className="font-medium text-emerald-800 underline">
+                  <Link to={`/admin/customers/${m.id}`} className="font-medium text-forest underline">
                     {m.full_name}
                   </Link>
                   <p className="text-xs text-stone-600">{m.phone}</p>

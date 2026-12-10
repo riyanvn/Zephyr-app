@@ -243,7 +243,7 @@ export default function ProductForm({
   }
 
   return (
-    <div className="space-y-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-emerald-700">
+    <div className="space-y-4 rounded-xl bg-white p-4 shadow-sm ring-1 ring-forest">
       <form onSubmit={(e) => void submit(e)} className="space-y-3" noValidate>
         <h2 className="font-bold">{product ? 'Edit product' : 'New product'}</h2>
         <FieldBox label="Name">

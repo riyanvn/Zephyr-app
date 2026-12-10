@@ -91,6 +91,9 @@ const filter = (page: Page, label: string) =>
 const adminOrder = (page: Page, id: number) =>
   page.getByTestId('admin-order').filter({ hasText: new RegExp(`Order #${id}(?!\\d)`) })
 
+const showCancelled = (page: Page) => page.getByLabel('Show cancelled orders').check()
+const cancelledRegion = (page: Page) => page.getByRole('region', { name: 'Cancelled orders' })
+
 /** Actions with a date of their own ask for it first; `day` replaces today. */
 async function confirmDate(page: Page, day?: string) {
   const box = page.getByRole('dialog')
@@ -126,6 +129,7 @@ test('orders list: group, phone, Fulfilled status, paid and refund flow', async 
   const o2 = await order(arjun, gB, product, 1)
 
   await adminLogIn(page)
+  await showCancelled(page)
   await search(page, tag)
   const row1 = adminOrder(page, o1)
   const row2 = adminOrder(page, o2)
@@ -148,6 +152,7 @@ test('orders list: group, phone, Fulfilled status, paid and refund flow', async 
   await expect(row1.getByLabel(`Paid, order ${o1}`)).toBeChecked()
 
   await page.reload()
+  await showCancelled(page)
   await search(page, tag)
   await expect(adminOrder(page, o1).getByLabel(`Status of order ${o1}`)).toHaveValue('fulfilled')
   await expect(adminOrder(page, o1).getByLabel(`Paid, order ${o1}`)).toBeChecked()
@@ -185,6 +190,7 @@ test('filters: status, paid, refund due, group, customer, phone search, date ran
   await admin.rpc('admin_set_status', { p_order_id: ob, p_status: 'cancelled' })
 
   await adminLogIn(page)
+  await showCancelled(page)
   await search(page, b.phone)
   await expect(page.getByTestId('admin-order')).toHaveCount(1)
   await expect(adminOrder(page, ob)).toBeVisible()
@@ -266,7 +272,7 @@ test('by group and by product show pending and fulfilled orders by default, acro
   const groups = page.getByTestId('order-group')
   await expect(groups).toHaveCount(2)
   await expect(groups.nth(0)).toContainText(`Alpha ${tag}`)
-  await expect(groups.nth(0)).toContainText(`#${oa}`)
+  await expect(groups.nth(0)).toContainText(`Order #${oa}`)
   await expect(groups.nth(1)).toContainText(`Beta ${tag}`)
   await expect(groups.nth(1)).toContainText(`#${ob1}`)
   await expect(groups.nth(1)).toContainText(`#${ob2}`)
@@ -287,7 +293,8 @@ test('by group and by product show pending and fulfilled orders by default, acro
   await expect(customers).toHaveCount(2)
   await expect(customers.nth(0)).toContainText(`Asha ${tag}`)
   await expect(customers.nth(0)).toContainText(`@u${a.phone}`)
-  await expect(customers.nth(0)).toContainText(`#${oa} · Alpha ${tag}`)
+  await expect(customers.nth(0)).toContainText(`Order #${oa}`)
+  await expect(customers.nth(0)).toContainText(`Alpha ${tag}`)
   await expect(customers.nth(0).getByLabel(`Total for Asha ${tag}`)).toHaveText('₹100.00')
   await expect(customers.nth(1)).toContainText(`#${ob1}`)
   await expect(customers.nth(1)).toContainText(`#${ob2}`)
@@ -364,6 +371,7 @@ test('moving a cancelled order back when stock is short shows the error and keep
   const o = await order(a, gA, product, 3)
 
   await adminLogIn(page)
+  await showCancelled(page)
   await search(page, tag)
   await setStatus(page, o, 'cancelled')
   await expect(adminOrder(page, o).getByLabel(`Status of order ${o}`)).toHaveValue('cancelled')
@@ -387,9 +395,11 @@ test('cancelled orders are not counted in group totals or product quantities', a
 
   await adminLogIn(page)
   await page.getByRole('link', { name: 'By group' }).click()
+  await showCancelled(page)
   await search(page, tag)
-  const group = page.getByTestId('order-group')
-  await expect(group).toContainText(`#${oc}`)
+  const group = page.getByTestId('order-group').first()
+  await expect(cancelledRegion(page)).toContainText(`#${oc}`)
+  await expect(group).not.toContainText(`#${oc}`)
   await expect(group.getByLabel(`Total for Block ${tag}`)).toHaveText('₹100.00')
 
   await page.getByRole('link', { name: 'By product' }).click()
@@ -398,6 +408,87 @@ test('cancelled orders are not counted in group totals or product quantities', a
   await row.getByText(`Honey ${tag}`).click()
   await expect(row).toContainText('x 7')
   await expect(row).toContainText('Cancelled')
+})
+
+test('cancelled orders stay out of every view until asked for, and a refund still owed is flagged', async ({
+  page,
+}) => {
+  const tag = `H${rand()}`
+  const group = await newGroup(`Glen ${tag}`)
+  const product = await newProduct(`Jaggery ${tag}`, 50)
+  await listInGroup(group, product, 10000)
+  const customer = await newCustomer(tag, 'Asha', group)
+  const live = await order(customer, group, product, 1)
+  const gone = await order(customer, group, product, 4)
+  await admin.rpc('admin_set_paid', { p_order_id: gone, p_paid: true })
+  await admin.rpc('admin_set_status', { p_order_id: gone, p_status: 'cancelled' })
+
+  await adminLogIn(page)
+  await search(page, tag)
+  const box = page.getByLabel('Show cancelled orders')
+  await expect(box).not.toBeChecked()
+  await expect(adminOrder(page, live)).toBeVisible()
+  await expect(adminOrder(page, gone)).toHaveCount(0)
+  await expect(cancelledRegion(page)).toHaveCount(0)
+
+  // Money is still owed on the hidden order, so the screen says so.
+  await page.getByRole('button', { name: '1 cancelled order needs a refund. Show it' }).click()
+  await expect(box).toBeChecked()
+  await expect(cancelledRegion(page).getByTestId('admin-order')).toHaveCount(1)
+  await expect(cancelledRegion(page)).toContainText('Refund due: ₹400.00')
+  await expect(page.getByTestId('admin-order').first()).toContainText(`Order #${live}`)
+  await box.uncheck()
+
+  for (const view of ['By group', 'By customer']) {
+    await page.getByRole('link', { name: view }).click()
+    await expect(page.getByTestId('admin-order')).toHaveCount(1)
+    await expect(cancelledRegion(page)).toHaveCount(0)
+    await box.check()
+    await expect(cancelledRegion(page).getByTestId('admin-order')).toContainText(`Order #${gone}`)
+    await expectNoOverflow(page)
+    await expectAccessible(page)
+    await box.uncheck()
+  }
+
+  await page.getByRole('link', { name: 'By product' }).click()
+  const row = page.getByTestId('product-row')
+  await row.getByText(`Jaggery ${tag}`).click()
+  await expect(row).not.toContainText('x 4')
+  await box.check()
+  await expect(row).toContainText('Cancelled orders')
+  await expect(row).toContainText('x 4')
+  await expect(row.getByLabel(`Total quantity of Jaggery ${tag}`)).toHaveText('1')
+})
+
+test('orders can be edited from By group and By customer', async ({ page }) => {
+  const tag = `E${rand()}`
+  const group = await newGroup(`Dale ${tag}`)
+  const name = `Atta ${tag}`
+  const product = await newProduct(name, 50)
+  await listInGroup(group, product, 10000)
+  const customer = await newCustomer(tag, 'Asha', group)
+  const o = await order(customer, group, product, 2)
+
+  await adminLogIn(page)
+  await page.getByRole('link', { name: 'By group' }).click()
+  await search(page, tag)
+  const section = page.getByTestId('order-group')
+  const card = adminOrder(page, o)
+  await setStatus(page, o, 'fulfilled')
+  await expect(card.getByLabel(`Status of order ${o}`)).toHaveValue('fulfilled')
+  await card.getByText('Edit quantities', { exact: true }).click()
+  await card.getByRole('textbox', { name: `Quantity of ${name}` }).fill('3')
+  await card.getByRole('button', { name: `Save quantity of ${name}` }).click()
+  await expect(section.getByLabel(`Total for Dale ${tag}`)).toHaveText('₹300.00')
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+  await page.screenshot({ path: 'test-results/screens/admin-by-group-edit-390.png', fullPage: true })
+
+  await page.getByRole('link', { name: 'By customer' }).click()
+  await card.getByLabel(`Paid, order ${o}`).click()
+  await confirmDate(page)
+  await expect(card.getByLabel(`Paid, order ${o}`)).toBeChecked()
+  await expect(card.getByText('Order dates', { exact: true })).toBeVisible()
 })
 
 test('admin order views pass axe and fit 390px phone with no overflow', async ({ page }) => {
@@ -417,6 +508,7 @@ test('admin order views pass axe and fit 390px phone with no overflow', async ({
   const shot = (name: string) => page.screenshot({ path: `test-results/screens/${name}-390.png`, fullPage: true })
 
   await adminLogIn(page)
+  await showCancelled(page)
   await search(page, tag)
   await expect(page.getByTestId('admin-order')).toHaveCount(2)
   await page.getByRole('button', { name: /^Filters/ }).click()
@@ -461,6 +553,7 @@ test('edit quantities: refunds follow the money and stock is untouched', async (
   }
 
   await adminLogIn(page)
+  await showCancelled(page)
   await search(page, tag)
   const card = adminOrder(page, o)
   await expect(card).toContainText(`@u${customer.phone}`)
@@ -494,6 +587,8 @@ test('edit quantities: refunds follow the money and stock is untouched', async (
 
   await setStatus(page, o, 'cancelled')
   await expect(card).toContainText('Refund due: ₹150.00')
+  // The card has moved under Cancelled orders, so its expander starts closed again.
+  await card.getByText('Edit quantities', { exact: true }).click()
   await expect(card.getByRole('textbox', { name: `Quantity of ${name}` })).toBeDisabled()
   await expect(card).toContainText('Reopen the order to change quantities.')
   expect(await stockNow()).toBe(48.5)
@@ -509,6 +604,7 @@ test('order dates: asked for when something happens, then shown and editable', a
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
   await adminLogIn(page)
+  await showCancelled(page)
   await search(page, tag)
   const card = adminOrder(page, o)
   const field = (label: string) => card.getByLabel(label, { exact: true })
@@ -551,6 +647,7 @@ test('order dates: asked for when something happens, then shown and editable', a
   await expect(card.getByTestId('order-date')).toContainText('10 Jan 2026')
 
   await page.reload()
+  await showCancelled(page)
   await search(page, tag)
   await card.getByText('Order dates', { exact: true }).click()
   await expect(field('Order placed')).toHaveValue('2026-01-10')
@@ -558,6 +655,7 @@ test('order dates: asked for when something happens, then shown and editable', a
   await expect(field('Paid on')).toHaveValue('2026-01-20')
 
   await setStatus(page, o, 'cancelled', '2026-01-25')
+  await card.getByText('Order dates', { exact: true }).click()
   await card.getByLabel(`Refunded, order ${o}`).click()
   await confirmDate(page, '2026-01-26')
   await expect(field('Cancelled on')).toHaveValue('2026-01-25')
@@ -575,6 +673,7 @@ test('order dates: asked for when something happens, then shown and editable', a
   await status.selectOption('pending')
   await expect(status).toHaveValue('pending')
   await expect(dialog).toHaveCount(0)
+  await card.getByText('Order dates', { exact: true }).click()
   await expect(card).toContainText('Not cancelled')
 })
 

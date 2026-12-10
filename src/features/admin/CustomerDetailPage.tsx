@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { CancelledSection, ShowCancelledBox } from '../../components/Cancelled'
 import { ErrorNote } from '../../components/Layout'
 import { isPasswordTooLong } from '../../lib/auth'
 import { friendlyError } from '../../lib/errors'
 import { formatIST, formatQuantity, formatRupees } from '../../lib/format'
-import type { AdminOrder } from '../../lib/grouping'
+import { splitCancelled, type AdminOrder } from '../../lib/grouping'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 import { useAuth } from '../auth/useAuth'
 import {
@@ -54,6 +55,22 @@ function Section({
   )
 }
 
+const historyLine = (o: AdminOrder) => (
+    <li key={o.id} data-testid="customer-order" className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-stone-200">
+      <div className="flex items-start justify-between gap-3">
+        <p className="font-semibold">
+          Order #{o.id} · {o.group_name}
+        </p>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[o.status]}`}>
+          {STATUS_LABEL[o.status]}
+        </span>
+      </div>
+      <p className="text-xs text-stone-600">{formatIST(o.created_at)}</p>
+      <p className="mt-1 break-words text-sm">{o.items.map((it) => `${formatQuantity(it.quantity, it.unit)} x ${it.product_name}`).join(', ')}</p>
+      <p className="mt-1 text-right text-sm font-bold">{formatRupees(o.total_paise)}</p>
+    </li>
+)
+
 export default function CustomerDetailPage() {
   const { id = '' } = useParams()
   const { profile: me } = useAuth()
@@ -71,6 +88,7 @@ export default function CustomerDetailPage() {
   const [password, setPasswordDraft] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [addGroupId, setAddGroupId] = useState('')
+  const [showCancelled, setShowCancelled] = useState(false)
 
   const show = useCallback((c: AdminCustomer | null, groupsList: AdminGroup[]) => {
     setCustomer(c)
@@ -123,6 +141,7 @@ export default function CustomerDetailPage() {
   if (customer === null) return <p className="text-stone-600">That customer was not found.</p>
 
   const isSelf = me?.id === customer.id
+  const { live, cancelled } = splitCancelled(orders)
   const memberIds = new Set(customer.groups.map((g) => g.id))
   const availableGroups = allGroups.filter((g) => !memberIds.has(g.id))
   const submit = (fn: () => void) => (e: FormEvent) => {
@@ -257,7 +276,7 @@ export default function CustomerDetailPage() {
           <ul className="divide-y divide-stone-200">
             {customer.groups.map((g) => (
               <li key={g.id} className="flex items-center justify-between gap-2 py-2">
-                <Link to={`/admin/groups/${g.id}`} className="font-medium text-emerald-800 underline">
+                <Link to={`/admin/groups/${g.id}`} className="font-medium text-forest underline">
                   {g.name}
                 </Link>
                 <button
@@ -330,23 +349,15 @@ export default function CustomerDetailPage() {
         {orders.length === 0 ? (
           <p className="text-stone-600">No orders yet.</p>
         ) : (
-          <ul className="space-y-2">
-            {orders.map((o) => (
-              <li key={o.id} data-testid="customer-order" className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-stone-200">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="font-semibold">
-                    Order #{o.id} · {o.group_name}
-                  </p>
-                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[o.status]}`}>
-                    {STATUS_LABEL[o.status]}
-                  </span>
-                </div>
-                <p className="text-xs text-stone-600">{formatIST(o.created_at)}</p>
-                <p className="mt-1 break-words text-sm">{o.items.map((it) => `${formatQuantity(it.quantity, it.unit)} x ${it.product_name}`).join(', ')}</p>
-                <p className="mt-1 text-right text-sm font-bold">{formatRupees(o.total_paise)}</p>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="space-y-2">{live.map(historyLine)}</ul>
+            {cancelled.length > 0 && <ShowCancelledBox checked={showCancelled} onChange={setShowCancelled} />}
+            {showCancelled && cancelled.length > 0 && (
+              <CancelledSection>
+                <ul className="space-y-2">{cancelled.map(historyLine)}</ul>
+              </CancelledSection>
+            )}
+          </>
         )}
       </section>
     </div>

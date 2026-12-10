@@ -172,6 +172,11 @@ describe('filterOrders', () => {
     expect(ids(filterOrders(all, { statuses: ['pending'] }))).toEqual([1])
     expect(ids(filterOrders(all, { statuses: [] }))).toEqual([1, 2, 3])
   })
+  it('hideCancelled drops cancelled orders unless the filter asks for them', () => {
+    expect(ids(filterOrders(all, { hideCancelled: true }))).toEqual([1, 2])
+    expect(ids(filterOrders(all, { hideCancelled: true, statuses: ['cancelled'] }))).toEqual([3])
+    expect(ids(filterOrders(all, { hideCancelled: true, refundDue: true }))).toEqual([3])
+  })
   it('paid true and false', () => {
     expect(ids(filterOrders(all, { paid: true }))).toEqual([2, 3])
     expect(ids(filterOrders(all, { paid: false }))).toEqual([1])
