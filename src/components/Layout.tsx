@@ -68,10 +68,11 @@ export function AuthShell({
   return (
     <main className="min-h-dvh bg-white text-ink md:grid md:grid-cols-2">
       <section className="flex flex-col items-center justify-center px-6 pt-8 md:py-12">
-        <img src="/logo-large.webp" alt={APP_NAME} className="size-44 md:size-80 lg:size-96" />
-        <p className="font-display mt-2 text-center text-2xl font-semibold text-forest md:text-3xl">
-          We grow good food
+        <img src="/logo-large.webp" alt="" className="size-44 md:size-80 lg:size-96" />
+        <p className="font-display mt-2 text-center text-4xl font-semibold tracking-tight text-forest md:text-5xl">
+          {APP_NAME}
         </p>
+        <p className="font-display mt-1 text-center text-xl text-forest md:text-2xl">We grow good food</p>
       </section>
 
       <section className="flex items-start justify-center px-4 py-8 md:items-center md:px-10">

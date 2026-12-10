@@ -150,9 +150,10 @@ test('admin lands on /admin/orders', async ({ page }) => {
 })
 
 for (const path of ['/login', '/signup']) {
-  test(`${path}: white page with the bird, the caption and no marketing text`, async ({ page }) => {
+  test(`${path}: white page with the bird, the name, the caption and no marketing text`, async ({ page }) => {
     await page.goto(path)
-    await expect(page.getByRole('img', { name: 'Zypher' })).toBeVisible()
+    await expect(page.locator('img[src="/logo-large.webp"]')).toBeVisible()
+    await expect(page.getByText('Zypher', { exact: true })).toBeVisible()
     await expect(page.getByText('We grow good food', { exact: true })).toBeVisible()
     for (const gone of ['Direct from the farm', 'Organic harvests', 'Farmer-direct sourcing', 'Simple offline payment']) {
       await expect(page.getByText(gone)).toHaveCount(0)
