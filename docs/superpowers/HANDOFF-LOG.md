@@ -239,4 +239,6 @@
   - Log in and sign up: white page, bird, "We grow good food"; other marketing text removed.
 - **Database:** new `0010_edit_action_dates.sql` adds `admin_set_order_date`; no existing data changes.
 - **Tests run (sequentially):** unit 104, database 324, emulator 38, browser 45, `build` and `lint`: all passed.
-- **NOT live yet:** to deploy, apply `0010` to Supabase `smepawgfikpttapnwmbp`, then `git push github build/order-app`.
+- **Deployed 2026-12-10:** `0010` applied to Supabase `smepawgfikpttapnwmbp` (function body and grants match the tested file; no data changed); pushed through `738af7a`; the live site serves the new build.
+- **Added at deploy time:** "Zypher" is shown under the bird, above the caption (unit 104, browser 45, `build`, `lint`: passed).
+- **Not checked on live:** the signed-in admin screens (no real passwords were used).
