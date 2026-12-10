@@ -5,6 +5,12 @@ import {
   groupByGroup,
   groupByProduct,
   istRangeToUtc,
+  monthLabel,
+  monthOfRange,
+  monthRange,
+  orderSummary,
+  recentMonths,
+  summaryByMonth,
   type AdminOrder,
 } from '../../src/lib/grouping'
 
@@ -245,5 +251,58 @@ describe('groupByProduct money', () => {
     ])
     expect(rice.totalPaise).toBe(15000 + 3996)
     expect(rice.buyers.map((b) => b.linePaise)).toEqual([15000, 3996, 90000])
+  })
+})
+
+describe('months', () => {
+  it('turns a month into its first and last day', () => {
+    expect(monthRange('2026-12')).toEqual({ from: '2026-12-01', to: '2026-12-31' })
+    expect(monthRange('2028-02')).toEqual({ from: '2028-02-01', to: '2028-02-29' })
+  })
+
+  it('recognises a date range that is exactly one month', () => {
+    expect(monthOfRange('2026-11-01', '2026-11-30')).toBe('2026-11')
+    expect(monthOfRange('2026-11-01', '2026-11-29')).toBe('')
+    expect(monthOfRange('', '')).toBe('')
+  })
+
+  it('lists recent months newest first, by the date in India', () => {
+    // 31 Dec 2026, 20:00 UTC is already 1 Jan 2027 in India.
+    expect(recentMonths(Date.parse('2026-12-31T20:00:00Z'), 3)).toEqual(['2027-01', '2026-12', '2026-11'])
+  })
+
+  it('names a month', () => {
+    expect(monthLabel('2026-12')).toBe('December 2026')
+  })
+})
+
+describe('order money summary', () => {
+  const orders = [
+    order({ total_paise: 10000 }),
+    order({ total_paise: 5000, paid: true, paid_paise: 5000 }),
+    // Paid before a quantity went up: the difference is still to collect.
+    order({ total_paise: 8000, paid: true, paid_paise: 6000 }),
+    order({ total_paise: 7000, status: 'cancelled' }),
+  ]
+
+  it('counts orders and revenue without cancelled orders, and what is still to collect', () => {
+    expect(orderSummary(orders)).toEqual({
+      count: 3,
+      revenuePaise: 23000,
+      toCollectPaise: 12000,
+      unpaidCount: 1,
+    })
+  })
+
+  it('splits the summary by month in India, newest first', () => {
+    const rows = summaryByMonth([
+      order({ total_paise: 1000, created_at: '2026-11-30T19:00:00Z' }), // 1 Dec in India
+      order({ total_paise: 2000, created_at: '2026-11-15T10:00:00Z' }),
+      order({ total_paise: 4000, created_at: '2026-12-05T10:00:00Z', paid: true, paid_paise: 4000 }),
+    ])
+    expect(rows).toEqual([
+      { month: '2026-12', count: 2, revenuePaise: 5000, toCollectPaise: 1000, unpaidCount: 1 },
+      { month: '2026-11', count: 1, revenuePaise: 2000, toCollectPaise: 2000, unpaidCount: 1 },
+    ])
   })
 })

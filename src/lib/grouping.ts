@@ -1,4 +1,4 @@
-import { addQuantity, linePaise } from './format'
+import { addQuantity, istDay, linePaise } from './format'
 
 export type OrderStatus = 'pending' | 'fulfilled' | 'cancelled'
 
@@ -179,4 +179,65 @@ export function istRangeToUtc(fromDay: string, toDay: string): { from: string | 
     from: fromDay ? istDayStart(fromDay) : null,
     to: toDay ? istDayStart(toDay, 1) : null,
   }
+}
+
+/** First and last day ('YYYY-MM-DD') of a 'YYYY-MM' month. */
+export function monthRange(month: string): { from: string; to: string } {
+  const [y, m] = month.split('-').map(Number)
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` }
+}
+
+/** The month a date range covers exactly, or '' if it is not one whole month. */
+export function monthOfRange(from: string, to: string): string {
+  if (!from) return ''
+  const month = from.slice(0, 7)
+  const r = monthRange(month)
+  return r.from === from && r.to === to ? month : ''
+}
+
+/** The last `count` months in India, newest first, as 'YYYY-MM'. */
+export function recentMonths(now: number, count: number): string[] {
+  const [y, m] = istDay(now).split('-').map(Number)
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1))
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+  })
+}
+
+const monthName = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+export const monthLabel = (month: string): string => monthName.format(new Date(`${month}-01T00:00:00Z`))
+
+export type OrderSummary = { count: number; revenuePaise: number; toCollectPaise: number; unpaidCount: number }
+
+/** What an order still has to bring in: all of it if unpaid, any increase since it was paid. */
+function toCollect(o: AdminOrder): number {
+  if (!o.paid) return o.total_paise
+  return Math.max(0, o.total_paise - (o.paid_paise - o.refunded_paise))
+}
+
+/** Orders, revenue and money still to collect; cancelled orders count for nothing. */
+export function orderSummary(orders: AdminOrder[]): OrderSummary {
+  const s: OrderSummary = { count: 0, revenuePaise: 0, toCollectPaise: 0, unpaidCount: 0 }
+  for (const o of orders) {
+    if (o.status === 'cancelled') continue
+    s.count += 1
+    s.revenuePaise += o.total_paise
+    s.toCollectPaise += toCollect(o)
+    if (!o.paid) s.unpaidCount += 1
+  }
+  return s
+}
+
+/** orderSummary for each month in India that has orders, newest first. */
+export function summaryByMonth(orders: AdminOrder[]): (OrderSummary & { month: string })[] {
+  const map = new Map<string, AdminOrder[]>()
+  for (const o of orders) {
+    if (o.status === 'cancelled') continue
+    const month = istDay(o.created_at).slice(0, 7)
+    map.set(month, [...(map.get(month) ?? []), o])
+  }
+  return [...map]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([month, list]) => ({ month, ...orderSummary(list) }))
 }

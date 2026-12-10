@@ -255,3 +255,14 @@
 - **Data change on live (owner's request):** the three cancelled orders (ids 3, 4, 5; none paid) were deleted. Copies of their rows are in schema `backup_cancelled_2026_12_10` (row level security on, no `anon`/`authenticated` access). Drop it only when the owner says so. The other 11 orders and all products are unchanged (checksums compared before and after).
 - **Not checked on live:** the signed-in screens (no real passwords were used).
 - **Not yet done:** a correctly spelled web address (the owner will set up a new Cloudflare Pages project).
+
+## 2026-12-10 — Month and unpaid quick filters, totals, speed
+
+- **What changed:**
+  - Above every order view: a **Month** pick (last 12 months; sets the From and To dates), **Unpaid only** (same as Paid: Not paid), and totals for what is on screen: orders, revenue, still to collect (with the number unpaid). **Month by month** lists the same per month and opens a month when tapped. Cancelled orders count for nothing.
+  - Speed: order cards no longer redraw when the list is filtered or searched; search typing is deferred; product photos load only when scrolled to, and new uploads are resized to 600px (were 1200px; existing photos unchanged, up to 250 KB each); header logo is 12 KB (was 80 KB); the two 512px install icons are no longer in the offline cache.
+- **Checked, no change needed:** database in `ap-south-1` (Mumbai); app script 84 KB compressed; order tables have indexes on their foreign keys.
+- **Database:** no schema change.
+- **Tests run (sequentially):** unit 111, database 324, emulator 38, browser 48, `tsc -b` and `lint`: all passed. The product photo test now expects 600px.
+- **Not yet done:** deployment.
+

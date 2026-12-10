@@ -16,6 +16,15 @@ export function useAdminData(): AdminData {
   return ctx
 }
 
+/** Just the reload, which never changes, so order cards do not redraw when the list is filtered. */
+export const AdminReloadContext = createContext<(() => Promise<void>) | null>(null)
+
+export function useAdminReload(): () => Promise<void> {
+  const reload = useContext(AdminReloadContext)
+  if (!reload) throw new Error('useAdminReload must be used inside <AdminLayout>')
+  return reload
+}
+
 export type AdminAlerts = {
   needsGroupCount: number
   refreshAlerts: () => Promise<void>

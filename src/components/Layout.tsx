@@ -5,7 +5,7 @@ export const APP_NAME = 'Zypher'
 
 /** The Zypher bird, from public/logo.png (scripts/make-icons.mjs). */
 export function BrandMark({ className = 'size-8' }: { className?: string }) {
-  return <img src="/logo.png" alt="" className={`shrink-0 rounded-xl bg-white ${className}`} />
+  return <img src="/logo.png" alt="" width={32} height={32} className={`shrink-0 rounded-xl bg-white ${className}`} />
 }
 
 export function Spinner({ label = 'Loading' }: { label?: string }) {

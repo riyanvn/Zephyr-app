@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { ShowCancelledBox } from '../../components/Cancelled'
 import { ErrorNote, Layout } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
-import { filterOrders, istRangeToUtc, type AdminOrder } from '../../lib/grouping'
+import {
+  filterOrders,
+  istRangeToUtc,
+  monthLabel,
+  monthOfRange,
+  monthRange,
+  recentMonths,
+  type AdminOrder,
+} from '../../lib/grouping'
 import { fetchAdminCustomers, fetchAdminOrders } from './adminApi'
-import { AdminAlertsContext, AdminContext } from './adminContext'
+import { AdminAlertsContext, AdminContext, AdminReloadContext } from './adminContext'
+import OrderTotals from './OrderTotals'
 
 const tab = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center justify-center whitespace-nowrap rounded-xl px-2 text-sm font-semibold ${
@@ -111,6 +120,19 @@ export default function AdminLayout() {
 
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters((f) => ({ ...f, [k]: v }))
 
+  // The month quick pick is the date range when that range is one whole month.
+  const month = monthOfRange(from, to)
+  const monthValue = month || (from || to ? 'custom' : '')
+  const [recent] = useState(() => recentMonths(Date.now(), 12))
+  const months = month && !recent.includes(month) ? [...recent, month] : recent
+  const pickMonth = useCallback((m: string) => {
+    const range = m ? monthRange(m) : { from: '', to: '' }
+    setFilters((f) => ({ ...f, ...range }))
+  }, [])
+
+  // Typing in search stays smooth: the list catches up after each key.
+  const search = useDeferredValue(filters.search)
+
   const groups = useMemo(() => {
     const m = new Map<number, string>()
     for (const o of all ?? []) m.set(o.group_id, o.group_name)
@@ -138,10 +160,10 @@ export default function AdminLayout() {
         refundDue: isList && filters.refundDue,
         groupId: filters.groupId ? Number(filters.groupId) : undefined,
         customerId: filters.customerId,
-        search: filters.search,
+        search,
       })
     },
-    [all, filters, isList, pendingOnly],
+    [all, filters.status, filters.paid, filters.refundDue, filters.groupId, filters.customerId, search, isList, pendingOnly],
   )
   const orders = useMemo(() => matching(showCancelled), [matching, showCancelled])
   // Hiding cancelled orders must not hide money that is still owed.
@@ -175,6 +197,7 @@ export default function AdminLayout() {
   ].filter(Boolean).length
 
   const alertValue = useMemo(() => ({ needsGroupCount, refreshAlerts }), [needsGroupCount, refreshAlerts])
+  const adminValue = useMemo(() => ({ orders, reload }), [orders, reload])
 
   return (
     <Layout>
@@ -364,7 +387,33 @@ export default function AdminLayout() {
                 </div>
               )}
 
+              <label className="flex items-center gap-3">
+                <span className="shrink-0 text-sm font-medium">Month</span>
+                <select value={monthValue} onChange={(e) => pickMonth(e.target.value)} className={control}>
+                  <option value="">All dates</option>
+                  {monthValue === 'custom' && (
+                    <option value="custom" disabled>
+                      Dates set in Filters
+                    </option>
+                  )}
+                  {months.map((m) => (
+                    <option key={m} value={m}>
+                      {monthLabel(m)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
               <div className="flex flex-wrap items-center gap-x-6">
+                <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={filters.paid === 'no'}
+                    onChange={(e) => set('paid', e.target.checked ? 'no' : '')}
+                    className="size-5"
+                  />
+                  Unpaid only
+                </label>
                 {!isList && (
                   <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
                     <input
@@ -395,9 +444,12 @@ export default function AdminLayout() {
             {all === null && !error ? (
               <p className="text-stone-600">Loading...</p>
             ) : (
-              <AdminContext.Provider value={{ orders, reload }}>
-                <Outlet />
-              </AdminContext.Provider>
+              <AdminReloadContext.Provider value={reload}>
+                <AdminContext.Provider value={adminValue}>
+                  <OrderTotals orders={orders} onPickMonth={month ? undefined : pickMonth} />
+                  <Outlet />
+                </AdminContext.Provider>
+              </AdminReloadContext.Provider>
             )}
           </>
         )}

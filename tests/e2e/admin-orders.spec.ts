@@ -491,6 +491,74 @@ test('orders can be edited from By group and By customer', async ({ page }) => {
   await expect(card.getByText('Order dates', { exact: true })).toBeVisible()
 })
 
+test('quick filters: a month, unpaid only, and totals for what is shown', async ({ page }) => {
+  const tag = `M${rand()}`
+  const group = await newGroup(`Vale ${tag}`)
+  const product = await newProduct(`Ragi ${tag}`, 50)
+  await listInGroup(group, product, 10000)
+  const customer = await newCustomer(tag, 'Mini', group)
+  const old = await order(customer, group, product, 1)
+  const fresh = await order(customer, group, product, 2)
+  const paid = await order(customer, group, product, 3)
+  await admin.rpc('admin_set_paid', { p_order_id: paid, p_paid: true })
+
+  // Move one order into last month (in India).
+  const [y, m] = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }).split('-').map(Number)
+  const last = new Date(Date.UTC(y, m - 2, 1))
+  const lastMonth = `${last.getUTCFullYear()}-${String(last.getUTCMonth() + 1).padStart(2, '0')}`
+  const thisMonth = `${y}-${String(m).padStart(2, '0')}`
+  const moved = await admin.rpc('admin_set_order_created_at', {
+    p_order_id: old,
+    p_created_at: `${lastMonth}-15T12:00:00+05:30`,
+  })
+  expect(moved.error).toBeNull()
+
+  await adminLogIn(page)
+  await search(page, tag)
+  await expect(page.getByTestId('admin-order')).toHaveCount(3)
+  await expect(page.getByTestId('summary-orders')).toHaveText('3')
+  await expect(page.getByTestId('summary-revenue')).toHaveText('₹600.00')
+  await expect(page.getByTestId('summary-to-collect')).toHaveText('₹300.00')
+
+  // Month by month, newest first; a month opens that month.
+  await page.getByText('Month by month', { exact: true }).click()
+  const rows = page.getByTestId('month-row')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('₹500.00')
+  await expect(rows.nth(1)).toContainText('₹100.00')
+
+  const month = page.getByRole('combobox', { name: 'Month' })
+  await month.selectOption(lastMonth)
+  await expect(page.getByTestId('admin-order')).toHaveCount(1)
+  await expect(adminOrder(page, old)).toBeVisible()
+  await expect(page.getByTestId('summary-revenue')).toHaveText('₹100.00')
+  await page.getByRole('button', { name: /^Filters/ }).click()
+  await expect(page.getByLabel('From date')).toHaveValue(`${lastMonth}-01`)
+
+  await month.selectOption('')
+  await expect(page.getByTestId('admin-order')).toHaveCount(3)
+  await page.getByText('Month by month', { exact: true }).click()
+  await rows.nth(0).getByRole('button').click()
+  await expect(month).toHaveValue(thisMonth)
+  await expect(page.getByTestId('admin-order')).toHaveCount(2)
+
+  await page.getByLabel('Unpaid only').check()
+  await expect(page.getByTestId('admin-order')).toHaveCount(1)
+  await expect(adminOrder(page, fresh)).toBeVisible()
+  await expect(filter(page, 'Paid')).toHaveValue('no')
+  await page.getByLabel('Unpaid only').uncheck()
+
+  // The same quick filters and totals on By group.
+  await page.getByRole('link', { name: 'By group' }).click()
+  await expect(month).toHaveValue(thisMonth)
+  await expect(page.getByTestId('order-group').getByLabel(`Total for Vale ${tag}`)).toHaveText('₹500.00')
+  await page.getByLabel('Unpaid only').check()
+  await expect(page.getByTestId('summary-revenue')).toHaveText('₹200.00')
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+  await page.screenshot({ path: 'test-results/screens/admin-quick-filters-390.png', fullPage: true })
+})
+
 test('admin order views pass axe and fit 390px phone with no overflow', async ({ page }) => {
   const tag = `M${rand()}`
   const gA = await newGroup(`Area ${tag}`)

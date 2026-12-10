@@ -167,6 +167,10 @@ export default function ProductsPage() {
                 <img
                   src={photoUrl(p.photo_path)}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
+                  width={112}
+                  height={112}
                   className="size-24 shrink-0 rounded-xl border border-oat-border bg-oat object-cover sm:size-28"
                 />
               )}

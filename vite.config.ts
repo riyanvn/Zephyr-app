@@ -35,6 +35,8 @@ export default defineConfig({
         // Only the app's own files are cached. There is no runtimeCaching, so
         // orders, stock and every other Supabase call always go to the network.
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // The phone keeps its own copy of the install icons; caching them here only slows the first visit.
+        globIgnores: ['icons/icon-512.png', 'icons/maskable-512.png'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/auth/, /^\/rest/, /^\/storage/, /^\/functions/],
       },

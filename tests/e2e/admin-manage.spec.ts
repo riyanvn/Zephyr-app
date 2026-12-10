@@ -280,7 +280,7 @@ test('master products: add with photo, list in group from edit, stock inline, ar
   await page.getByRole('button', { name: 'Save product' }).click()
   await expect(productRow(page, name)).toContainText('North: ₹45.50')
 
-  // Customer sees it out of stock with resized 1200px photo.
+  // Customer sees it out of stock with the photo resized to 600px.
   const res = await customerPage(browser, resident.phone)
   await expect(res).toHaveURL('/')
   const card = shopRow(res, name)
@@ -288,7 +288,7 @@ test('master products: add with photo, list in group from edit, stock inline, ar
   await expect(card).toContainText('Out of stock')
   await expect
     .poll(() => card.locator('img').evaluate((img) => (img as unknown as { naturalWidth: number }).naturalWidth))
-    .toBe(1200)
+    .toBe(600)
 
   // Inline stock update + Enter.
   const stockInput = row.getByRole('textbox', { name: `Stock of ${name}` })

@@ -63,7 +63,7 @@ function ProductRow({
     >
       <div className="flex gap-3">
         {p.photo_path ? (
-          <img src={photoUrl(p.photo_path)} alt="" className="size-16 shrink-0 rounded-lg object-cover" />
+          <img src={photoUrl(p.photo_path)} alt="" loading="lazy" decoding="async" width={64} height={64} className="size-16 shrink-0 rounded-lg object-cover" />
         ) : (
           <div className="size-16 shrink-0 rounded-lg bg-stone-100" aria-hidden="true" />
         )}

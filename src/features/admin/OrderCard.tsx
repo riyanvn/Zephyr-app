@@ -1,17 +1,18 @@
-import { useState, type FormEvent } from 'react'
+import { memo, useState, type FormEvent } from 'react'
 import { ErrorNote } from '../../components/Layout'
 import { friendlyError } from '../../lib/errors'
 import { formatIST, formatISTDay, formatQuantity, formatRupees, istDay, linePaise, parseQuantity } from '../../lib/format'
 import type { AdminOrder, OrderStatus } from '../../lib/grouping'
 import { setItemQuantity, setOrderCreatedAt, setOrderDate, setOrderPaid, setOrderRefunded, setOrderStatus } from './adminApi'
-import { useAdminData } from './adminContext'
+import { useAdminReload } from './adminContext'
 import DateDialog from './DateDialog'
 import { buttonClass, inputClass } from './fields'
 import OrderDates, { type DateChange } from './OrderDates'
 import { STATUS_LABEL, STATUS_STYLE } from '../../lib/statusStyle'
 
-export default function OrderCard({ order: o }: { order: AdminOrder }) {
-  const { reload } = useAdminData()
+/** Redrawn only when its own order changes. */
+export default memo(function OrderCard({ order: o }: { order: AdminOrder }) {
+  const reload = useAdminReload()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [drafts, setDrafts] = useState<Record<number, string>>({})
@@ -226,4 +227,4 @@ export default function OrderCard({ order: o }: { order: AdminOrder }) {
       )}
     </li>
   )
-}
+})

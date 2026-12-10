@@ -158,7 +158,8 @@ async function resizeToJpeg(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new FriendlyError('Could not process that image')
   })
-  const scale = Math.min(1, 1200 / bitmap.width)
+  // Shown at most 112px wide: 600px is sharp on any screen at a fraction of the size.
+  const scale = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bitmap.width * scale)
   canvas.height = Math.round(bitmap.height * scale)
@@ -168,7 +169,7 @@ async function resizeToJpeg(file: File): Promise<Blob> {
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8))
   if (!blob) throw new FriendlyError('Could not process that image')
   return blob
 }
