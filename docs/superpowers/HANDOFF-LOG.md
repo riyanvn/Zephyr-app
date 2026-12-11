@@ -283,4 +283,5 @@
 - **Database:** new `0012_admin_place_order.sql`: `place_order`'s rules move unchanged into the internal `place_order_for` (not callable by `anon`/`authenticated`); `place_order` and the new `admin_place_order` both use it.
 - **Deploy order:** apply `0012` to the live database **before** pushing; the new screen needs it.
 - **Tests run (sequentially):** unit 111, database 345, emulator 38, browser 51, `tsc -b` and `lint`: all passed.
-- **Not yet done:** deployment.
+- **Deployed 2026-12-11:** `0012` applied to the live database (orders, lines, payments and stock compared identical before and after; the three functions match the migration file; `place_order_for` closed to signed-in and signed-out users); pushed `3f4d8a5`; the live site serves the new build.
+- **Not checked on live:** the signed-in screens, and no order was placed on live.
