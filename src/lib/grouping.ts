@@ -42,6 +42,8 @@ export type OrderEvent = {
 export type OrderFilter = {
   statuses?: string[]
   paid?: boolean
+  /** true: confirmed orders. false: pending orders still waiting for the admin to confirm them. */
+  confirmed?: boolean
   refundDue?: boolean
   groupId?: number
   customerId?: string
@@ -56,6 +58,8 @@ export function filterOrders(orders: AdminOrder[], f: OrderFilter): AdminOrder[]
     (o) =>
       (!f.statuses?.length || f.statuses.includes(o.status)) &&
       (f.paid === undefined || o.paid === f.paid) &&
+      (f.confirmed === undefined ||
+        (f.confirmed ? o.confirmed_at !== null : o.confirmed_at === null && o.status === 'pending')) &&
       (!f.refundDue || o.refund_due) &&
       (!f.hideCancelled || o.status !== 'cancelled' || f.refundDue || !!f.statuses?.includes('cancelled')) &&
       (!f.groupId || o.group_id === f.groupId) &&

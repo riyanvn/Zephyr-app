@@ -32,6 +32,7 @@ const control =
 type Filters = {
   status: string
   paid: '' | 'yes' | 'no'
+  confirmed: '' | 'yes' | 'no'
   refundDue: boolean
   groupId: string
   customerId: string
@@ -43,6 +44,7 @@ type Filters = {
 const EMPTY: Filters = {
   status: '',
   paid: '',
+  confirmed: '',
   refundDue: false,
   groupId: '',
   customerId: '',
@@ -157,13 +159,14 @@ export default function AdminLayout() {
         statuses: isList ? (filters.status ? [filters.status] : undefined) : pendingOnly ? pending : undefined,
         hideCancelled: !withCancelled,
         paid: filters.paid === '' ? undefined : filters.paid === 'yes',
+        confirmed: filters.confirmed === '' ? undefined : filters.confirmed === 'yes',
         refundDue: isList && filters.refundDue,
         groupId: filters.groupId ? Number(filters.groupId) : undefined,
         customerId: filters.customerId,
         search,
       })
     },
-    [all, filters.status, filters.paid, filters.refundDue, filters.groupId, filters.customerId, search, isList, pendingOnly],
+    [all, filters.status, filters.paid, filters.confirmed, filters.refundDue, filters.groupId, filters.customerId, search, isList, pendingOnly],
   )
   const orders = useMemo(() => matching(showCancelled), [matching, showCancelled])
   // Hiding cancelled orders must not hide money that is still owed.
@@ -189,6 +192,7 @@ export default function AdminLayout() {
   const activeCount = [
     filters.status && isList,
     filters.paid,
+    filters.confirmed,
     isList && filters.refundDue,
     filters.groupId,
     filters.customerId,
@@ -404,6 +408,19 @@ export default function AdminLayout() {
                       {monthLabel(m)}
                     </option>
                   ))}
+                </select>
+              </label>
+
+              <label className="flex items-center gap-3">
+                <span className="shrink-0 text-sm font-medium">Confirmation</span>
+                <select
+                  value={filters.confirmed}
+                  onChange={(e) => set('confirmed', e.target.value as Filters['confirmed'])}
+                  className={control}
+                >
+                  <option value="">All</option>
+                  <option value="no">Not confirmed</option>
+                  <option value="yes">Confirmed</option>
                 </select>
               </label>
 

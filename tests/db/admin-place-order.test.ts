@@ -64,8 +64,12 @@ describe('admin_place_order', () => {
     expect(await ordersOf(SEED.admin)).toEqual([])
   })
 
-  it('is already confirmed, since the admin placed it', async () => {
-    await placeFor(SEED.meera, north, [{ product_id: mango, quantity: 1 }])
+  it('is not confirmed until the admin confirms it, like any other new order', async () => {
+    const id = await placeFor(SEED.meera, north, [{ product_id: mango, quantity: 1 }])
+    expect((await ordersOf(SEED.meera))[0].confirmed_at).toBeNull()
+    expect((await adminOrders())[0].confirmed_at).toBeNull()
+
+    await asUser(SEED.admin, (db) => db.query('select public.admin_confirm_order($1)', [id]))
     expect((await ordersOf(SEED.meera))[0].confirmed_at).not.toBeNull()
   })
 

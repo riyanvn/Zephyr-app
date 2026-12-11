@@ -285,3 +285,13 @@
 - **Tests run (sequentially):** unit 111, database 345, emulator 38, browser 51, `tsc -b` and `lint`: all passed.
 - **Deployed 2026-12-11:** `0012` applied to the live database (orders, lines, payments and stock compared identical before and after; the three functions match the migration file; `place_order_for` closed to signed-in and signed-out users); pushed `3f4d8a5`; the live site serves the new build.
 - **Not checked on live:** the signed-in screens, and no order was placed on live.
+
+## 2026-12-11 — Admin-placed orders start unconfirmed; confirmation filter
+
+- **What changed:**
+  - An order the admin places for a customer is no longer confirmed automatically (owner's request); it waits for **Confirm order** like any other. Orders placed earlier keep the confirmation they have.
+  - New **Confirmation** pick above every order view: All, **Not confirmed** (pending orders still waiting; old fulfilled or cancelled orders are not listed), **Confirmed**. It also counts in the **Filters (n)** number and is reset by **Clear filters**.
+- **Database:** new `0013_admin_orders_unconfirmed.sql` replaces `admin_place_order` (no auto-confirm). No data is changed.
+- **Deploy order:** apply `0013` to the live database **before** pushing; until then the old behaviour continues, which the new screens tolerate.
+- **Tests run (sequentially):** unit 112, database 345, emulator 38, browser 52, `tsc -b` and `lint`: all passed.
+- **Not yet done:** deployment.

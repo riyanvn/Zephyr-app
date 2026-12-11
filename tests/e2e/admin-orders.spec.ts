@@ -890,13 +890,14 @@ test('admin places an order for a customer: their groups, that group\'s products
 
   const mine = await meera.client.rpc('my_orders')
   expect(mine.data).toMatchObject([{ id, total_paise: 15000, status: 'pending', group_name: `East ${tag}` }])
-  expect((mine.data as { confirmed_at: string | null }[])[0].confirmed_at).not.toBeNull()
+  expect((mine.data as { confirmed_at: string | null }[])[0].confirmed_at).toBeNull()
   const { data } = await admin.from('products').select('stock').eq('id', lime)
   expect(Number((data as { stock: number }[])[0].stock)).toBe(7)
 
   await done.getByRole('link', { name: 'View orders' }).click()
   await search(page, tag)
-  await expect(adminOrder(page, id)).toContainText('Confirmed on')
+  // Like any new order, it waits for the admin to confirm it.
+  await expect(adminOrder(page, id).getByRole('button', { name: 'Confirm order' })).toBeVisible()
 })
 
 test('new order: stops quantities that cannot be ordered, and customers with no group', async ({ page }) => {
@@ -931,4 +932,51 @@ test('new order: stops quantities that cannot be ordered, and customers with no 
   await place.click()
   await expect(page.getByRole('alert')).toContainText('Only 2 left of this item')
   await expect(page.getByText('2 available')).toBeVisible()
+})
+
+test('filter orders by confirmed or not, and confirm or cancel from the filtered list', async ({ page }) => {
+  const tag = `F${rand()}`
+  const group = await newGroup(`Fen ${tag}`)
+  const product = await newProduct(`Rice ${tag}`, 50)
+  await listInGroup(group, product, 10000)
+  const customer = await newCustomer(tag, 'Faye', group)
+  const waiting = await order(customer, group, product, 1)
+  const confirmed = await order(customer, group, product, 1)
+  const sent = await order(customer, group, product, 1)
+  const early = await order(customer, group, product, 1)
+  const hold = await admin.rpc('admin_confirm_order', { p_order_id: confirmed })
+  if (hold.error) throw hold.error
+  const done = await admin.rpc('admin_set_status', { p_order_id: sent, p_status: 'fulfilled' })
+  if (done.error) throw done.error
+
+  await adminLogIn(page)
+  await search(page, tag)
+  const confirmation = page.getByLabel('Confirmation')
+  for (const id of [waiting, confirmed, sent, early]) await expect(adminOrder(page, id)).toBeVisible()
+
+  // Not confirmed: only orders still waiting; an old fulfilled one does not need confirming.
+  await confirmation.selectOption({ label: 'Not confirmed' })
+  await expect(adminOrder(page, waiting)).toBeVisible()
+  await expect(adminOrder(page, early)).toBeVisible()
+  await expect(adminOrder(page, confirmed)).toHaveCount(0)
+  await expect(adminOrder(page, sent)).toHaveCount(0)
+
+  // Confirming one takes it out of this list.
+  await adminOrder(page, waiting).getByRole('button', { name: 'Confirm order' }).click()
+  await expect(adminOrder(page, waiting)).toHaveCount(0)
+  await expect(adminOrder(page, early)).toBeVisible()
+
+  // So does cancelling one: cancelled orders are not "waiting".
+  await setStatus(page, early, 'cancelled')
+  await expect(adminOrder(page, early)).toHaveCount(0)
+
+  await confirmation.selectOption({ label: 'Confirmed' })
+  await expect(adminOrder(page, waiting)).toBeVisible()
+  await expect(adminOrder(page, confirmed)).toBeVisible()
+  await expect(adminOrder(page, sent)).toHaveCount(0)
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+
+  await confirmation.selectOption({ label: 'All' })
+  await expect(adminOrder(page, sent)).toBeVisible()
 })

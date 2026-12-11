@@ -188,6 +188,19 @@ describe('filterOrders', () => {
     expect(ids(filterOrders(all, { paid: true }))).toEqual([2, 3])
     expect(ids(filterOrders(all, { paid: false }))).toEqual([1])
   })
+  it('confirmed: yes keeps confirmed orders; no keeps pending orders still waiting to be confirmed', () => {
+    const at = '2026-12-09T10:00:00Z'
+    const mixed = [
+      order({ id: 11, status: 'pending', confirmed_at: null }),
+      order({ id: 12, status: 'pending', confirmed_at: at }),
+      order({ id: 13, status: 'fulfilled', confirmed_at: null }),
+      order({ id: 14, status: 'fulfilled', confirmed_at: at }),
+      order({ id: 15, status: 'cancelled', confirmed_at: null }),
+    ]
+    expect(ids(filterOrders(mixed, { confirmed: true }))).toEqual([12, 14])
+    expect(ids(filterOrders(mixed, { confirmed: false }))).toEqual([11])
+    expect(ids(filterOrders(mixed, {}))).toEqual([11, 12, 13, 14, 15])
+  })
   it('refundDue keeps only refund-due orders', () => {
     expect(ids(filterOrders(all, { refundDue: true }))).toEqual([3])
   })
