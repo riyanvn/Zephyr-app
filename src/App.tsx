@@ -8,6 +8,7 @@ import CustomerDetailPage from './features/admin/CustomerDetailPage'
 import CustomersPage from './features/admin/CustomersPage'
 import GroupDetailPage from './features/admin/GroupDetailPage'
 import GroupsPage from './features/admin/GroupsPage'
+import NewOrderPage from './features/admin/NewOrderPage'
 import OrdersPage from './features/admin/OrdersPage'
 import ProductsAdminPage from './features/admin/ProductsAdminPage'
 import { AuthProvider } from './features/auth/AuthProvider'
@@ -43,6 +44,7 @@ export default function App() {
             <Route path="by-group" element={<ByGroupPage />} />
             <Route path="by-customer" element={<ByCustomerPage />} />
             <Route path="by-product" element={<ByProductPage />} />
+            <Route path="new-order" element={<NewOrderPage />} />
             <Route path="products" element={<ProductsAdminPage />} />
             <Route path="customers" element={<CustomersPage />} />
             <Route path="customers/:id" element={<CustomerDetailPage />} />

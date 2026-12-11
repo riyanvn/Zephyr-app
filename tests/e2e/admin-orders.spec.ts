@@ -837,3 +837,98 @@ test('excel export: Download filtered and Download all produce valid .xlsx files
   await page.getByRole('button', { name: 'Download all (.xlsx)' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
 })
+
+const openNewOrder = async (page: Page) => {
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'New order' }).click()
+  await expect(page).toHaveURL('/admin/new-order')
+}
+const picker = (page: Page, label: 'Customer' | 'Group') => page.getByRole('combobox', { name: label, exact: true })
+const quantityOf = (page: Page, product: string) => page.getByLabel(`Quantity of ${product}`)
+
+test('admin places an order for a customer: their groups, that group\'s products and prices', async ({ page }) => {
+  const tag = `T${rand()}`
+  const gA = await newGroup(`East ${tag}`)
+  const gB = await newGroup(`West ${tag}`)
+  await newGroup(`Elsewhere ${tag}`)
+  const lime = await newProduct(`Lime ${tag}`, 10)
+  const mango = await newProduct(`Mango ${tag}`, 10)
+  await listInGroup(gA, lime, 5000)
+  await listInGroup(gB, mango, 6000)
+  const meera = await newCustomer(tag, 'Meera', gA)
+  const add = await admin.rpc('admin_add_member', { p_group_id: gB, p_user_id: meera.id })
+  if (add.error) throw add.error
+
+  await adminLogIn(page)
+  await openNewOrder(page)
+  await picker(page, 'Customer').selectOption(meera.id)
+
+  await expect(picker(page, 'Group').locator('option')).toHaveText([`East ${tag}`, `West ${tag}`])
+  await expect(quantityOf(page, `Lime ${tag}`)).toBeVisible()
+  await expect(quantityOf(page, `Mango ${tag}`)).toHaveCount(0)
+
+  await picker(page, 'Group').selectOption(String(gB))
+  await expect(quantityOf(page, `Mango ${tag}`)).toBeVisible()
+  await expect(quantityOf(page, `Lime ${tag}`)).toHaveCount(0)
+
+  await picker(page, 'Group').selectOption(String(gA))
+  const place = page.getByRole('button', { name: 'Place order' })
+  await expect(place).toBeDisabled()
+  await quantityOf(page, `Lime ${tag}`).fill('2')
+  await page.getByRole('button', { name: `Increase Lime ${tag}` }).click()
+  await expect(quantityOf(page, `Lime ${tag}`)).toHaveValue('3')
+  await expect(page.getByTestId('new-order-total')).toHaveText('₹150.00')
+  await expectNoOverflow(page)
+  await expectAccessible(page)
+  await place.click()
+
+  const done = page.getByRole('status')
+  await expect(done).toContainText(`placed for ${meera.fullName}`)
+  const id = Number((await done.textContent())!.match(/#(\d+)/)![1])
+  // Nothing is left filled in, so the same order cannot be placed twice by mistake.
+  await expect(picker(page, 'Customer')).toHaveValue('')
+  await expect(place).toHaveCount(0)
+
+  const mine = await meera.client.rpc('my_orders')
+  expect(mine.data).toMatchObject([{ id, total_paise: 15000, status: 'pending', group_name: `East ${tag}` }])
+  expect((mine.data as { confirmed_at: string | null }[])[0].confirmed_at).not.toBeNull()
+  const { data } = await admin.from('products').select('stock').eq('id', lime)
+  expect(Number((data as { stock: number }[])[0].stock)).toBe(7)
+
+  await done.getByRole('link', { name: 'View orders' }).click()
+  await search(page, tag)
+  await expect(adminOrder(page, id)).toContainText('Confirmed on')
+})
+
+test('new order: stops quantities that cannot be ordered, and customers with no group', async ({ page }) => {
+  const tag = `T${rand()}`
+  const group = await newGroup(`East ${tag}`)
+  const lime = await newProduct(`Lime ${tag}`, 4)
+  await listInGroup(group, lime, 5000)
+  const meera = await newCustomer(tag, 'Meera', group)
+  const arjun = await newCustomer(tag, 'Arjun', group)
+  const removed = await admin.rpc('admin_remove_member', { p_group_id: group, p_user_id: arjun.id })
+  if (removed.error) throw removed.error
+
+  await adminLogIn(page)
+  await openNewOrder(page)
+
+  await picker(page, 'Customer').selectOption(arjun.id)
+  await expect(page.getByText('This customer is not in a group yet.')).toBeVisible()
+  await expect(picker(page, 'Group')).toHaveCount(0)
+
+  await picker(page, 'Customer').selectOption(meera.id)
+  const place = page.getByRole('button', { name: 'Place order' })
+  await quantityOf(page, `Lime ${tag}`).fill('5')
+  await expect(page.getByText('Only 4 left of this item')).toBeVisible()
+  await expect(place).toBeDisabled()
+  await quantityOf(page, `Lime ${tag}`).fill('1.5')
+  await expect(page.getByText('Enter a multiple of 1')).toBeVisible()
+  await expect(place).toBeDisabled()
+
+  // Someone else buys the stock while the admin is typing.
+  await quantityOf(page, `Lime ${tag}`).fill('3')
+  await order(meera, group, lime, 2)
+  await place.click()
+  await expect(page.getByRole('alert')).toContainText('Only 2 left of this item')
+  await expect(page.getByText('2 available')).toBeVisible()
+})

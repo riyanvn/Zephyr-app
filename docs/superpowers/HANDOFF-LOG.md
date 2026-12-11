@@ -277,3 +277,10 @@
 - **Deployed 2026-12-10:** `0011` applied to the live database (orders, lines, payments and stock compared identical before and after; new table and functions closed to signed-out users); pushed through `59c1bb0`, including the quick filters and speed changes above; the live site serves the new build.
 - **Not checked on live:** the signed-in screens (no real passwords were used).
 
+## 2026-12-11 — Admin places orders for customers
+
+- **What changed:** **+ New order** in the admin area: choose a customer (active residents), one of their groups, then quantities of that group's products at that group's prices. The order belongs to the customer, takes stock like their own, and is marked confirmed (judgment call: the admin placing it is the acknowledgement). The app does not record who placed it.
+- **Database:** new `0012_admin_place_order.sql`: `place_order`'s rules move unchanged into the internal `place_order_for` (not callable by `anon`/`authenticated`); `place_order` and the new `admin_place_order` both use it.
+- **Deploy order:** apply `0012` to the live database **before** pushing; the new screen needs it.
+- **Tests run (sequentially):** unit 111, database 345, emulator 38, browser 51, `tsc -b` and `lint`: all passed.
+- **Not yet done:** deployment.

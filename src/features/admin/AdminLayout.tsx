@@ -54,7 +54,7 @@ const EMPTY: Filters = {
 export default function AdminLayout() {
   const { pathname } = useLocation()
   const isList = pathname === '/admin/orders'
-  const ordersView = !/^\/admin\/(products|customers|groups)/.test(pathname)
+  const ordersView = !/^\/admin\/(products|customers|groups|new-order)/.test(pathname)
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const [panelOpen, setPanelOpen] = useState(false)
   const [pendingOnly, setPendingOnly] = useState(false)
@@ -237,6 +237,9 @@ export default function AdminLayout() {
         </NavLink>
         <NavLink to="/admin/groups" className={(s) => `${tab(s)} col-span-4`}>
           Groups
+        </NavLink>
+        <NavLink to="/admin/new-order" className={(s) => `${tab(s)} col-span-12 gap-1`}>
+          <span aria-hidden="true">+</span> New order
         </NavLink>
       </nav>
 

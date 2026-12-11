@@ -70,6 +70,20 @@ async function orderRpc(fn: string, args: Record<string, unknown>): Promise<void
   if (error) throw error
 }
 
+/** Places an order that is the customer's own; returns its number. */
+export async function placeOrderFor(
+  customerId: string,
+  groupId: number,
+  items: { product_id: number; quantity: number }[],
+): Promise<number> {
+  const { data, error } = await supabase.rpc('admin_place_order', {
+    p_customer_id: customerId,
+    p_group_id: groupId,
+    p_items: items,
+  })
+  if (error) throw error
+  return Number(data)
+}
 export const confirmOrder = (orderId: number) => orderRpc('admin_confirm_order', { p_order_id: orderId })
 /** Removes the order for good; the database keeps a private copy. */
 export const deleteOrder = (orderId: number) => orderRpc('admin_delete_order', { p_order_id: orderId })
