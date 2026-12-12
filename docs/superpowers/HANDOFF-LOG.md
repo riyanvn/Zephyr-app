@@ -294,4 +294,5 @@
 - **Database:** new `0013_admin_orders_unconfirmed.sql` replaces `admin_place_order` (no auto-confirm). No data is changed.
 - **Deploy order:** apply `0013` to the live database **before** pushing; until then the old behaviour continues, which the new screens tolerate.
 - **Tests run (sequentially):** unit 112, database 345, emulator 38, browser 52, `tsc -b` and `lint`: all passed.
-- **Not yet done:** deployment.
+- **Deployed 2026-12-12:** `0013` applied to the live database (orders, lines and products compared identical before and after; `admin_place_order` matches the migration file; still open to signed-in users only, `place_order_for` still closed); pushed `872c353`; the live site serves the new build and the login page loads with no errors.
+- **Not checked on live:** the signed-in screens, and no order was placed on live.
